@@ -30,6 +30,8 @@ class Database:
         # Per-user links (expiry, revocation, "My links") and per-user settings.
         self.links_col: AsyncCollection = self.db.user_links
         self.settings_col: AsyncCollection = self.db.user_settings
+        # Groups and channels the bot is in, with their own link lifetime.
+        self.chats_col: AsyncCollection = self.db.known_chats
 
     async def _deduplicate_users(self) -> None:
         pipeline = [
@@ -73,6 +75,7 @@ class Database:
             # then MongoDB drops them on its own.
             await self.links_col.create_index("purge_at", expireAfterSeconds=0)
             await self.settings_col.create_index("user_id", unique=True)
+            await self.chats_col.create_index("chat_id", unique=True)
 
             logger.debug("Database indexes ensured.")
             return True

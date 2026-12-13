@@ -36,7 +36,7 @@ Thunder/
 │       ├── callbacks.py     # Inline keyboard handlers
 │       ├── common.py        # User commands: /start /help /about /dc /ping
 │       ├── stream.py        # /link (groups), private/channel media handlers
-│       └── user_panel.py    # /settings and /mylinks panels (callbacks in group -1)
+│       └── user_panel.py    # /settings (private / groups / channels) and /mylinks panels (callbacks in group -1)
 ├── server/
 │   ├── __init__.py          # web_server() — creates aiohttp app with routes
 │   ├── stream_routes.py     # HTTP streaming endpoints

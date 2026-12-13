@@ -59,11 +59,19 @@ class FakeCollection:
     async def update_one(self, query, update, upsert=False):
         for d in self.docs:
             if _match(d, query):
-                d.update(update["$set"])
+                d.update(update.get("$set", {}))
                 return type("R", (), {"modified_count": 1})()
         if upsert:
-            self.docs.append({**{k: v for k, v in query.items() if not isinstance(v, dict)}, **update["$set"]})
+            self.docs.append({**{k: v for k, v in query.items() if not isinstance(v, dict)},
+                              **update.get("$setOnInsert", {}), **update.get("$set", {})})
         return type("R", (), {"modified_count": 0})()
+
+    async def delete_one(self, query):
+        for i, d in enumerate(self.docs):
+            if _match(d, query):
+                del self.docs[i]
+                return type("R", (), {"deleted_count": 1})()
+        return type("R", (), {"deleted_count": 0})()
 
     async def update_many(self, query, update):
         n = 0

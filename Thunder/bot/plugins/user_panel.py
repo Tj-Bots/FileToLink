@@ -10,13 +10,13 @@ import datetime
 import math
 
 from pyrogram import Client, filters
-from pyrogram.enums import ButtonStyle
+from pyrogram.enums import ButtonStyle, ChatMemberStatus
 from pyrogram.errors import FloodWait, MessageNotModified
 from pyrogram.types import (CallbackQuery, InlineKeyboardButton,
                             InlineKeyboardMarkup, Message)
 
 from Thunder.bot import StreamBot
-from Thunder.utils import user_links
+from Thunder.utils import chat_settings, user_links
 from Thunder.utils.bot_i18n import tr
 from Thunder.utils.bot_utils import _build_links, back_button, close_button, log_newusr
 from Thunder.utils.database import db
@@ -85,6 +85,24 @@ def _ttl_name(lang: str, key: str) -> str:
 
 
 # ------------------------------------------------------------------ settings
+#
+# /settings opens a chooser: the private chat (your own links), or one of the
+# groups / channels where you and the bot are both admins. Callback data:
+#   st            chooser              st:p        private chat settings
+#   st:ttl        private lifetime     st:t:<ttl>  set it      st:h  toggle history
+#   st:g:<page>   groups list          st:c:<page> channels list
+#   st:o:<chat>   one chat's settings  st:x:<chat>:<ttl|none>   set its lifetime
+
+KIND_OF = {"g": "group", "c": "channel"}
+
+
+def _home_view(lang: str):
+    return tr(lang, "st_home"), InlineKeyboardMarkup([
+        [B(tr(lang, "b_private"), callback_data="st:p")],
+        [B(tr(lang, "b_groups"), callback_data="st:g:0"), B(tr(lang, "b_channels"), callback_data="st:c:0")],
+        [back_button(), close_button()],
+    ])
+
 
 def _settings_view(lang: str, s: dict):
     hist = tr(lang, "on") if s["history"] else tr(lang, "off")
@@ -94,7 +112,7 @@ def _settings_view(lang: str, s: dict):
         [B(_tick(tr(lang, "s_hist", v=hist).replace("💾 ", "", 1) if s["history"] else tr(lang, "s_hist", v=hist),
                  s["history"]), callback_data="st:h",
            style=ButtonStyle.SUCCESS if s["history"] else ButtonStyle.DEFAULT)],
-        [back_button(), close_button()],
+        [back_button("st"), close_button()],
     ]
     return text, InlineKeyboardMarkup(rows)
 
@@ -104,8 +122,53 @@ def _ttl_view(lang: str, s: dict):
     buttons = [B(_tick(_ttl_name(lang, k), s["link_ttl"] == k), callback_data=f"st:t:{k}",
                  style=ButtonStyle.SUCCESS if s["link_ttl"] == k else ButtonStyle.DEFAULT) for k in keys]
     rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
-    rows.append([back_button("st"), close_button()])
+    rows.append([back_button("st:p"), close_button()])
     return tr(lang, "ttl_title"), InlineKeyboardMarkup(rows)
+
+
+def _plain_title(text: str) -> str:
+    """A chat title made safe to drop into Markdown."""
+    for ch in "*_`[]":
+        text = text.replace(ch, "")
+    return text.strip()[:60] or "?"
+
+
+async def _chats_view(client: Client, lang: str, user_id: int, code: str, page: int):
+    kind = KIND_OF[code]
+    chats = await chat_settings.administered(client, user_id, kind)
+    if not chats:
+        return tr(lang, f"chats_empty_{kind}"), InlineKeyboardMarkup([[back_button("st"), close_button()]])
+    pages = max(1, math.ceil(len(chats) / PER_PAGE))
+    page = min(max(0, page), pages - 1)
+    rows = [[B(_short(c.get("title") or str(c["chat_id"]), 32), callback_data=f"st:o:{c['chat_id']}")]
+            for c in chats[page * PER_PAGE:(page + 1) * PER_PAGE]]
+    if pages > 1:
+        rows.append([
+            B("‹", callback_data=f"st:{code}:{max(0, page - 1)}"),
+            B(f"{page + 1} / {pages}", callback_data=f"st:{code}:{page}"),
+            B("›", callback_data=f"st:{code}:{min(pages - 1, page + 1)}"),
+        ])
+    rows.append([back_button("st"), close_button()])
+    return tr(lang, f"chats_{kind}"), InlineKeyboardMarkup(rows)
+
+
+def _chat_view(lang: str, doc: dict):
+    kind = doc.get("type", "group")
+    current = doc.get("link_ttl") if doc.get("link_ttl") in user_links.TTL_CHOICES else None
+    unset = tr(lang, "chat_ttl_unset" if kind == "group" else "chat_ttl_unset_channel")
+    text = tr(lang, "chat_settings", title=_plain_title(doc.get("title") or str(doc["chat_id"])),
+              kind=tr(lang, f"kind_{kind}"), ttl=_ttl_name(lang, current) if current else unset)
+    chat_id = doc["chat_id"]
+    buttons = [B(_tick(_ttl_name(lang, k), current == k), callback_data=f"st:x:{chat_id}:{k}",
+                 style=ButtonStyle.SUCCESS if current == k else ButtonStyle.DEFAULT)
+               for k in user_links.TTL_CHOICES]
+    rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+    unset_label = tr(lang, "b_unset")
+    rows.append([B(_tick(unset_label.replace("↩️ ", "", 1), True) if current is None else unset_label,
+                   callback_data=f"st:x:{chat_id}:none",
+                   style=ButtonStyle.SUCCESS if current is None else ButtonStyle.DEFAULT)])
+    rows.append([back_button(f"st:{'g' if kind == 'group' else 'c'}:0"), close_button()])
+    return text, InlineKeyboardMarkup(rows)
 
 
 @StreamBot.on_message(filters.command("settings") & filters.private)
@@ -114,31 +177,97 @@ async def settings_command(bot: Client, msg: Message):
         return
     await log_newusr(bot, msg.from_user.id, msg.from_user.first_name or "")
     lang = await user_links.lang_for(msg.from_user)
-    await _send(msg, *_settings_view(lang, await user_links.get_settings(msg.from_user.id)))
+    await _send(msg, *_home_view(lang))
+
+
+@StreamBot.on_message(filters.command("settings") & filters.group)
+async def group_settings_command(bot: Client, msg: Message):
+    """/settings in a group: list it under the admin's Groups, then point them to the private chat."""
+    if not msg.from_user or not await check_banned(bot, msg):
+        return
+    lang = await user_links.lang_for(msg.from_user)
+    try:
+        if not await chat_settings.both_admins(bot, msg.chat.id, msg.from_user.id):
+            await msg.reply_text(tr(lang, "not_admin"), quote=True)
+            return
+        await chat_settings.remember_chat(msg.chat, force=True)
+        url = f"https://t.me/{bot.me.username}?start=start"
+        await msg.reply_text(tr(lang, "group_listed"), quote=True, disable_web_page_preview=True,
+                             reply_markup=InlineKeyboardMarkup([[B(tr(lang, "b_open"), url=url)]]))
+    except FloodWait as e:
+        await asyncio.sleep(e.value)
+    except Exception as e:
+        logger.error(f"Group settings command error: {e}", exc_info=True)
+
+
+@StreamBot.on_chat_member_updated()
+async def bot_membership_changed(client: Client, update):
+    """The bot was added to, promoted in or removed from a chat: keep the known-chats list right."""
+    try:
+        new = update.new_chat_member
+        if not new or not client.me or new.user.id != client.me.id:
+            return
+        if not chat_settings.kind_of(update.chat.type):
+            return
+        if new.status in (ChatMemberStatus.LEFT, ChatMemberStatus.BANNED):
+            await chat_settings.forget_chat(update.chat.id)
+        else:
+            await chat_settings.remember_chat(update.chat, force=True)
+    except Exception as e:
+        logger.warning(f"Membership update ignored: {e}")
 
 
 @StreamBot.on_callback_query(filters.regex(r"^st(:|$)"), group=-1)
 async def settings_callback(client: Client, cq: CallbackQuery):
+    lang = "en"
     try:
         user = cq.from_user
+        lang = await user_links.lang_for(user)
         parts = cq.data.split(":")
-        view = _settings_view
-        toast = ""
-        if parts[1:] == ["ttl"]:
-            view = _ttl_view
+        toast, alert = "", False
+        text = markup = None
+
+        if len(parts) == 1:
+            text, markup = _home_view(lang)
+        elif parts[1] == "p":
+            text, markup = _settings_view(lang, await user_links.get_settings(user.id))
+        elif parts[1:] == ["ttl"]:
+            text, markup = _ttl_view(lang, await user_links.get_settings(user.id))
         elif len(parts) == 3 and parts[1] == "t" and parts[2] in user_links.TTL_CHOICES:
             await user_links.set_setting(user.id, "link_ttl", parts[2])
             toast = "saved"
+            text, markup = _settings_view(lang, await user_links.get_settings(user.id))
         elif parts[1:] == ["h"]:
             current = await user_links.get_settings(user.id)
             await user_links.set_setting(user.id, "history", not current["history"])
             toast = "saved"
-        lang = await user_links.lang_for(user)
-        await _answer(cq, tr(lang, toast) if toast else "")
-        await _edit(cq, *view(lang, await user_links.get_settings(user.id)))
+            text, markup = _settings_view(lang, await user_links.get_settings(user.id))
+        elif len(parts) == 3 and parts[1] in KIND_OF:
+            text, markup = await _chats_view(client, lang, user.id, parts[1], _page(parts[2]))
+        elif parts[1] in ("o", "x") and len(parts) >= 3:
+            try:
+                chat_id = int(parts[2])
+            except ValueError:
+                chat_id = 0
+            doc = await chat_settings.get_chat(chat_id) if chat_id else None
+            # Re-checked on every tap: the data in a button is only a request.
+            if not doc or not await chat_settings.both_admins(client, chat_id, user.id):
+                toast, alert = "not_admin", True
+                text, markup = _home_view(lang)
+            else:
+                if parts[1] == "x" and len(parts) == 4 and (parts[3] == "none" or parts[3] in user_links.TTL_CHOICES):
+                    await chat_settings.set_chat_ttl(chat_id, None if parts[3] == "none" else parts[3], user.id)
+                    doc = await chat_settings.get_chat(chat_id) or doc
+                    toast = "saved"
+                text, markup = _chat_view(lang, doc)
+        else:
+            text, markup = _home_view(lang)
+
+        await _answer(cq, tr(lang, toast) if toast else "", alert=alert)
+        await _edit(cq, text, markup)
     except Exception as e:
         logger.error(f"Settings callback error: {e}", exc_info=True)
-        await _answer(cq, tr("en", "error"), alert=True)
+        await _answer(cq, tr(lang, "error"), alert=True)
     cq.stop_propagation()
 
 

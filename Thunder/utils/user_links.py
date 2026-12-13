@@ -63,7 +63,8 @@ def _purge_at(expires_at: Optional[datetime.datetime]) -> Optional[datetime.date
     return expires_at + KEEP_EXPIRED if expires_at else None
 
 
-async def create_link(user_id: int, file_record: Dict[str, Any], settings: Dict[str, Any]) -> Dict[str, Any]:
+async def create_link(user_id: int, file_record: Dict[str, Any], settings: Dict[str, Any],
+                      listed: bool = True) -> Dict[str, Any]:
     now = _now()
     expires_at = _expiry(settings["link_ttl"], now)
     doc = {
@@ -75,7 +76,7 @@ async def create_link(user_id: int, file_record: Dict[str, Any], settings: Dict[
         "expires_at": expires_at,
         "purge_at": _purge_at(expires_at),
         "revoked": False,
-        "hidden": not settings["history"],
+        "hidden": not (settings["history"] and listed),
     }
     for _ in range(5):
         doc["code"] = secrets.token_urlsafe(CODE_BYTES)
@@ -93,10 +94,17 @@ def link_paths(doc: Dict[str, Any]) -> tuple[str, str]:
     return f"/l/{doc['code']}/{name}", f"/watch/l/{doc['code']}/{name}"
 
 
-async def personal_links(user_id: int, file_record: Dict[str, Any], shortener: bool) -> Dict[str, Any]:
-    """Links for one user, honouring their settings. Shape matches gen_canonical_links."""
+async def personal_links(user_id: int, file_record: Dict[str, Any], shortener: bool,
+                         ttl: Optional[str] = None, listed: bool = True) -> Dict[str, Any]:
+    """Links for one user, honouring their settings. Shape matches gen_canonical_links.
+
+    `ttl` overrides the user's own lifetime (a group or channel's setting), and
+    `listed=False` keeps the link out of "My links" (a busy channel would flood it).
+    """
     settings = await get_settings(user_id)
-    doc = await create_link(user_id, file_record, settings)
+    if ttl in TTL_CHOICES:
+        settings = {**settings, "link_ttl": ttl}
+    doc = await create_link(user_id, file_record, settings, listed=listed)
     download_path, stream_path = link_paths(doc)
     links = await _build_links(
         download_path=download_path,

@@ -21,7 +21,7 @@ from Thunder.utils.database import db
 from Thunder.utils.decorators import (check_banned, get_shortener_status,
                                       require_token)
 from Thunder.utils.force_channel import force_channel_check
-from Thunder.utils import user_links
+from Thunder.utils import chat_settings, user_links
 from Thunder.utils.bot_i18n import tr
 from Thunder.utils.logger import logger
 from Thunder.utils.messages import (
@@ -272,6 +272,8 @@ async def link_handler(bot: Client, msg: Message, **kwargs):
             await reply_user_err(message, MSG_ERROR_NOT_ADMIN)
             return
 
+        await chat_settings.remember_chat(message.chat)
+
         if not message.reply_to_message or not message.reply_to_message.media:
             await reply_user_err(
                 message,
@@ -368,6 +370,8 @@ async def channel_receive_handler(bot: Client, msg: Message):
                 f"({message.chat.title or 'Unknown'}). Ignoring message.")
             return
 
+        await chat_settings.remember_chat(message.chat)
+
         try:
             shortener_val = await get_shortener_status(client, message)
             canonical_record, stored_msg, reused_existing = await get_or_create_canonical_file(message, fwd_media)
@@ -382,6 +386,17 @@ async def channel_receive_handler(bot: Client, msg: Message):
                     shortener=shortener_val
                 )
                 reply_to_message_id = int(canonical_record["canonical_message_id"])
+                # A channel with its own lifetime gets links that expire; they belong to
+                # the admin who set it and stay out of their "My links" list.
+                channel_cfg = await chat_settings.get_chat(message.chat.id)
+                if (channel_cfg and channel_cfg.get("owner_id")
+                        and channel_cfg.get("link_ttl") in user_links.TTL_CHOICES):
+                    try:
+                        links = await user_links.personal_links(
+                            channel_cfg["owner_id"], canonical_record, shortener_val,
+                            ttl=channel_cfg["link_ttl"], listed=False)
+                    except Exception as e:
+                        logger.error(f"Channel link lifetime failed for {message.chat.id}: {e}", exc_info=True)
             else:
                 if not stored_msg:
                     stored_msg = await fwd_media(message)
@@ -495,7 +510,12 @@ async def process_single(
             requester = (original_request_msg or msg).from_user
             if requester:
                 try:
-                    user_view = await user_links.personal_links(requester.id, canonical_record, shortener_val)
+                    # A group's own lifetime (set in /settings) wins over the member's.
+                    source_chat = (original_request_msg or msg).chat
+                    group_ttl = (await chat_settings.chat_ttl(source_chat.id)
+                                 if source_chat.type != enums.ChatType.PRIVATE else None)
+                    user_view = await user_links.personal_links(
+                        requester.id, canonical_record, shortener_val, ttl=group_ttl)
                     links = user_view
                 except Exception as e:
                     logger.error(f"Personal link failed for {requester.id}, sending the shared link: {e}",

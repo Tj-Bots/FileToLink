@@ -86,6 +86,39 @@ _EN = {
     "ttl_title": "⏳ **Link lifetime**\n\n> How long should your new links keep working?",
     "ttl_24h": "24 hours", "ttl_7d": "7 days", "ttl_30d": "30 days", "ttl_forever": "Forever",
     "saved": "✅ Saved",
+    # ---- settings: where to change them (private chat, groups, channels)
+    "st_home": (
+        "⚙️ **Settings**\n\n"
+        "> 👤 **Private chat :** your own links\n"
+        "> 👥 **Groups :** groups where we are both admins\n"
+        "> 📢 **Channels :** channels where we are both admins\n\n"
+        "**Choose where to change them.**"
+    ),
+    "b_private": "👤 Private chat", "b_groups": "👥 Groups", "b_channels": "📢 Channels",
+    "chats_group": "👥 **Groups**\n\n> Groups where you and I are both admins.\n> Tap one to change its settings.",
+    "chats_channel": "📢 **Channels**\n\n> Channels where you and I are both admins.\n> Tap one to change its settings.",
+    "chats_empty_group": (
+        "👥 **Groups**\n\n> No groups yet.\n"
+        "> Add me to a group as an admin, then send /settings in that group."
+    ),
+    "chats_empty_channel": (
+        "📢 **Channels**\n\n> No channels yet.\n"
+        "> Add me to a channel as an admin and post a file in it."
+    ),
+    "chat_settings": (
+        "⚙️ **{title}**\n\n"
+        "> 📌 **Type :** `{kind}`\n"
+        "> ⏳ **Link lifetime :** `{ttl}`\n\n"
+        "**Links made here use this lifetime.**"
+    ),
+    "chat_ttl_unset": "Not set (each person's own setting)",
+    "chat_ttl_unset_channel": "Not set (links never expire)",
+    "kind_group": "Group", "kind_channel": "Channel",
+    "b_unset": "↩️ Not set",
+    "b_open": "⚙️ Open settings",
+    "group_listed": "✅ **Done.** This group is now in your /settings, under Groups.",
+    "admins_only": "Only admins of this chat can change its settings.",
+    "not_admin": "You and I must both be admins there.",
     # ---- my links
     "links": "🗂 **My links**\n\n> 🔗 **Total links :** `{n}`\n> Tap a link to manage it.",
     "links_empty": "🗂 **My links**\n\n> You have no links yet.\n> Send me a file and its link will show up here.",
@@ -111,7 +144,7 @@ _EN = {
 }
 
 # Texts that are not converted: toasts (shown as plain popups) and durations.
-_PLAIN = {"saved", "extended", "deleted", "cleared", "gone", "error", "d", "h", "m"}
+_PLAIN = {"saved", "extended", "deleted", "cleared", "gone", "error", "d", "h", "m", "admins_only", "not_admin"}
 
 T: dict[str, dict[str, str]] = {"en": {k: (v if k in _PLAIN else sc(v)) for k, v in _EN.items()}}
 

@@ -83,7 +83,9 @@ You send a file → bot stores it in BIN_CHANNEL → you get a watch link + a do
 
 In private chat the bot has two panels, both reachable from `/start`:
 
-- **⚙️ `/settings`** — *Link lifetime* (default **24 hours**) and *Save to My links* (default on).
+- **⚙️ `/settings`** — choose where to change settings:
+  - **👤 Private chat** — *Link lifetime* (default **24 hours**) and *Save to My links* (default on).
+  - **👥 Groups** and **📢 Channels** — the ones where **you and the bot are both admins**. Each has its own link lifetime; links made there use it instead of the member's own. A group appears after the bot is added to it (or you send `/settings` in the group); a channel appears once the bot is an admin there and a file is posted.
 - **🗂 `/mylinks`** — every link you made, with the time left. Open one to watch, download, **extend** (24 h / 7 d / 30 d / forever) or **revoke** it. Revoking stops it working immediately, for everyone who has it.
 
 Links made before this feature, and links in groups and channels, keep working as before.
@@ -147,7 +149,7 @@ Copy `config_sample.env` to `config.env` and fill in your values.
 | Command | Description |
 | :--- | :--- |
 | `/start` | Welcome screen with quick buttons. Also used for token activation. |
-| `/settings` | Link lifetime and whether links are saved to *My links*. |
+| `/settings` | Link lifetime and history for your private chat, and for each group or channel where you and the bot are admins. |
 | `/mylinks` | See, extend or revoke your links. |
 | `/link` | (Groups) Reply to a file. For several files, reply to the **first** one: `/link 5`. |
 | `/dc` | Data center of a user or file. |
