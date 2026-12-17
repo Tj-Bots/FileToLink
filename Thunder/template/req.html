@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{{ file_name }}</title>
-    <meta name="theme-color" content="#0a0d14">
+    <meta name="theme-color" content="#08080a">
     <meta name="color-scheme" content="dark">
 
     <link rel="icon" type="image/png" href="{{ logo_url }}">
@@ -64,8 +64,8 @@
                 <span class="album-title">{{ album.title }}</span>
             </a>
             <span class="album-pos">{{ album.index }} / {{ album.total }}</span>
-            {% if album.prev_url %}<a class="album-step album-step--prev" href="{{ album.prev_url }}" data-i18n="prev">Previous</a>{% endif %}
-            {% if album.next_url %}<a class="album-step album-step--next" id="albumNext" href="{{ album.next_url }}" data-i18n="next">Next</a>{% endif %}
+            {% if album.prev_url %}<a class="album-step album-step--prev" href="{{ album.prev_url }}"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg><span data-i18n="prev">Previous</span></a>{% endif %}
+            {% if album.next_url %}<a class="album-step album-step--next" id="albumNext" href="{{ album.next_url }}"><span data-i18n="next">Next</span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>{% endif %}
         </nav>
         {% endif %}
         <section class="watch{% if is_video %} watch--video{% elif is_audio %} watch--audio{% else %} watch--file{% endif %}">

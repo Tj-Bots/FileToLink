@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{{ title }}</title>
-    <meta name="theme-color" content="#0a0d14">
+    <meta name="theme-color" content="#08080a">
     <meta name="color-scheme" content="dark">
 
     <link rel="icon" type="image/png" href="{{ logo_url }}">
@@ -78,22 +78,16 @@
             {% for it in items %}
             <div class="album-item">
                 <span class="album-n">{{ it.index }}</span>
-                <div class="album-ico album-ico--{{ it.kind }}">{% if it.kind == "video" %}<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>{% elif it.kind == "audio" %}<svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1014 17V7h4V3h-6z"/></svg>{% elif it.kind == "image" %}<svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>{% elif it.kind == "other" %}<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm4 18H6V4h7v5h5v11z"/></svg>{% endif %}</div>
+                <div class="album-ico">{% if it.kind == "video" %}<svg viewBox="0 0 24 24"><path d="M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm6 3v6l5-3-5-3z"/></svg>{% elif it.kind == "audio" %}<svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1014 17V7h4V3h-6z"/></svg>{% elif it.kind == "image" %}<svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>{% else %}<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm4 18H6V4h7v5h5v11z"/></svg>{% endif %}</div>
                 <div class="album-info">
-                    <div class="album-name">{{ it.name }}</div>
+                    {% if it.watch_url %}<a class="album-name" href="{{ it.watch_url }}">{{ it.name }}</a>{% else %}<div class="album-name">{{ it.name }}</div>{% endif %}
                     <div class="album-size">{{ it.size }}</div>
                 </div>
                 <div class="album-act">
                     {% if it.watch_url %}
-                    <a class="btn btn--primary" href="{{ it.watch_url }}">
-                        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                        <span data-i18n="watch">Watch</span>
-                    </a>
+                    <a class="icon-btn icon-btn--main" href="{{ it.watch_url }}" aria-label="Watch" title="Watch"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></a>
                     {% endif %}
-                    <a class="btn" href="{{ it.download_url }}" download="{{ it.name }}">
-                        <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-                        <span data-i18n="download">Download</span>
-                    </a>
+                    <a class="icon-btn" href="{{ it.download_url }}" download="{{ it.name }}" aria-label="Download" title="Download"><svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a>
                 </div>
             </div>
             {% endfor %}

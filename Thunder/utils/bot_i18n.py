@@ -125,9 +125,10 @@ _EN = {
         "📁 **Album mode**\n\n"
         "> 📦 **Files :** `{n}` / `{max}`\n"
         "> 🏷 **Name :** `{title}`\n\n"
-        "**Send the files, then press Done.**\n"
+        "**Send the files, then press ✅ Done on the keyboard below.**\n"
         "Send a text message to name the album."
     ),
+    "album_creating": "⏳ **Creating your album…**\n\n> 📦 **Files :** `{n}`",
     "album_untitled": "not set",
     "b_done": "✅ Done", "b_album_cancel": "✖️ Cancel", "b_open_album": "🖥 Open album",
     "album_ready": (

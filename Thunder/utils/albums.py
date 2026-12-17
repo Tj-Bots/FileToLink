@@ -12,7 +12,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from pyrogram.enums import ButtonStyle
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
 
 from Thunder.utils.bot_i18n import tr
 from Thunder.utils.human_readable import humanbytes
@@ -24,6 +24,14 @@ EDIT_EVERY = 1.5          # seconds between counter updates, to stay clear of fl
 MAX_TITLE = 80
 
 B = InlineKeyboardButton
+
+DONE_TEXT = "✅ Done"          # the reply-keyboard buttons; their text is what arrives as a message
+CANCEL_TEXT = "✖️ Cancel"
+
+
+def keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup([[KeyboardButton(DONE_TEXT), KeyboardButton(CANCEL_TEXT)]], resize_keyboard=True,
+                               is_persistent=True)
 
 
 class Session:
@@ -97,12 +105,9 @@ async def wait_idle(session: Session, timeout: float = WAIT_FOR_FILES) -> None:
 
 
 def status_view(session: Session):
+    """The counter text. The Done / Cancel buttons live on the reply keyboard, not on this message."""
     title = session.title or tr("en", "album_untitled")
-    text = tr("en", "album_status", n=session.count, max=Var.MAX_BATCH_FILES, title=title)
-    return text, InlineKeyboardMarkup([[
-        B(tr("en", "b_done"), callback_data="ab:done"),
-        B(tr("en", "b_album_cancel"), callback_data="ab:cancel", style=ButtonStyle.DANGER),
-    ]])
+    return tr("en", "album_status", n=session.count, max=Var.MAX_BATCH_FILES, title=title), None
 
 
 async def refresh_status(session: Session, force: bool = False) -> None:
@@ -114,7 +119,8 @@ async def refresh_status(session: Session, force: bool = False) -> None:
         return
     session._last_edit = now
     try:
-        await session.status_msg.edit_text(*status_view(session), disable_web_page_preview=True)
+        text, _ = status_view(session)
+        await session.status_msg.edit_text(text, disable_web_page_preview=True)
     except Exception:
         pass  # an unchanged text, a deleted message or a flood wait must not break an upload
 

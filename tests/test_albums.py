@@ -141,7 +141,7 @@ async def test_the_album_page_lists_every_file_and_escapes_names():
     assert page.count('class="album-item"') == 2
     assert "<b>x</b>" not in page, "file names must be escaped"
     assert "watch&#x2f;a&#x2f;c&#x2f;0&#x2f;x.mkv" in page or "/watch/a/c/0/x.mkv" in page
-    assert page.count("btn btn--primary") == 1, "only the playable file gets a Watch button"
+    assert page.count("icon-btn--main") == 1, "only the playable file gets a Watch button"
 
 
 async def test_a_watch_page_inside_an_album_has_the_bar_and_the_next_url():
@@ -157,3 +157,10 @@ async def test_a_watch_page_inside_an_album_has_the_bar_and_the_next_url():
     plain = await render_template.render_media_page("a.mkv", "https://example.invalid/a.mkv",
                                                     mime_type="video/x-matroska")
     assert "album-bar" not in plain and '"nextUrl": null' in plain
+
+
+def test_done_and_cancel_live_on_the_reply_keyboard_not_on_the_message():
+    text, markup = albums.status_view(albums.Session(1))
+    assert markup is None and "✅" in text
+    labels = [b.text for row in albums.keyboard().keyboard for b in row]
+    assert labels == [albums.DONE_TEXT, albums.CANCEL_TEXT]

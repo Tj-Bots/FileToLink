@@ -9,7 +9,7 @@ import time
 
 from pyrogram import Client, filters
 from pyrogram.errors import FloodWait
-from pyrogram.types import CallbackQuery, Message
+from pyrogram.types import CallbackQuery, Message, ReplyKeyboardRemove
 
 from Thunder.bot import StreamBot
 from Thunder.utils import albums, user_links
@@ -22,13 +22,13 @@ from Thunder.vars import Var
 
 
 async def _send_status(msg: Message, session: albums.Session) -> None:
-    text, markup = albums.status_view(session)
+    text, _ = albums.status_view(session)
     try:
-        session.status_msg = await msg.reply_text(text, reply_markup=markup, quote=True,
+        session.status_msg = await msg.reply_text(text, reply_markup=albums.keyboard(), quote=True,
                                                   disable_web_page_preview=True)
     except FloodWait as e:
         await asyncio.sleep(e.value)
-        session.status_msg = await msg.reply_text(text, reply_markup=markup, quote=True,
+        session.status_msg = await msg.reply_text(text, reply_markup=albums.keyboard(), quote=True,
                                                   disable_web_page_preview=True)
 
 
@@ -44,8 +44,88 @@ async def batch_command(bot: Client, msg: Message):
     await _send_status(msg, session)   # an open album just gets its counter shown again
 
 
+_BUTTONS = {albums.DONE_TEXT, albums.CANCEL_TEXT}
+
+
 def _naming(_, __, msg: Message) -> bool:
-    return bool(msg.from_user and msg.text and not msg.text.startswith("/") and albums.get(msg.from_user.id))
+    return bool(msg.from_user and msg.text and not msg.text.startswith("/") and msg.text not in _BUTTONS
+                and albums.get(msg.from_user.id))
+
+
+def _is_button(_, __, msg: Message) -> bool:
+    return bool(msg.from_user and msg.text in _BUTTONS)
+
+
+async def drop_keyboard(client: Client, chat_id: int) -> None:
+    """Close the reply keyboard. Telegram needs a message to carry that, so it is sent and deleted at once.
+    Called even when no album is open: the app can keep showing a keyboard that no longer exists."""
+    try:
+        gone = await client.send_message(chat_id, "✔️", reply_markup=ReplyKeyboardRemove())
+        await gone.delete()
+    except FloodWait as e:
+        await asyncio.sleep(e.value)
+    except Exception as e:
+        logger.debug(f"Could not close the album keyboard: {e}")
+
+
+async def _tidy(msg: Message) -> None:
+    try:
+        await msg.delete()
+    except Exception:
+        pass
+
+
+@StreamBot.on_message(filters.private & filters.text & filters.create(_is_button), group=-4)
+async def keyboard_buttons(client: Client, msg: Message):
+    """✅ Done / ✖️ Cancel from the reply keyboard. The tapped text is removed right away."""
+    user = msg.from_user
+    await _tidy(msg)
+    session = albums.get(user.id)
+    if session is None:                      # a leftover keyboard: just close it
+        await drop_keyboard(client, msg.chat.id)
+    elif msg.text == albums.CANCEL_TEXT:
+        albums.cancel(user.id)
+        await drop_keyboard(client, msg.chat.id)
+        await _show(client, session, msg.chat.id, tr("en", "album_cancelled"), None)
+    else:
+        await _finish(client, user, session, msg.chat.id)
+    msg.stop_propagation()
+
+
+async def _show(client: Client, session: albums.Session, chat_id: int, text: str, markup) -> None:
+    """Write into the album's status message, or send a new one if it is gone."""
+    try:
+        if session.status_msg is None:
+            raise ValueError("no status message")
+        await session.status_msg.edit_text(text, reply_markup=markup, disable_web_page_preview=True)
+    except Exception:
+        try:
+            await client.send_message(chat_id, text, reply_markup=markup, disable_web_page_preview=True)
+        except Exception as e:
+            logger.warning(f"Could not show the album status: {e}")
+
+
+async def _finish(client: Client, user, session: albums.Session, chat_id: int) -> None:
+    """Build the album from what was sent. Shows a 'creating' state, then the finished link."""
+    if not session.items and session.pending == 0:
+        await client.send_message(chat_id, tr("en", "album_empty"))
+        return
+    await _show(client, session, chat_id, tr("en", "album_creating", n=session.count), None)
+    await albums.wait_idle(session)
+    items = session.ordered()
+    if not items:
+        await _show(client, session, chat_id, tr("en", "album_skip"), None)
+        return
+    settings = await user_links.get_settings(user.id)
+    title = session.title or albums.default_title(items)
+    doc = await user_links.create_album(user.id, title, items, settings)
+    albums.cancel(user.id)
+    await drop_keyboard(client, chat_id)
+    links = await _build_links(download_path=f"/a/{doc['code']}", stream_path=f"/a/{doc['code']}",
+                               media_name=title, media_size="", shortener=False)
+    text, markup = albums.ready_view(doc, links["stream_link"])
+    await _show(client, session, chat_id, text, markup)
+    await _log_album(client, user, doc, links["stream_link"])
 
 
 @StreamBot.on_message(filters.private & filters.text & filters.create(_naming), group=-3)
@@ -78,39 +158,21 @@ async def _log_album(client: Client, user, doc: dict, url: str) -> None:
 
 @StreamBot.on_callback_query(filters.regex(r"^ab:"), group=-1)
 async def album_callback(client: Client, cq: CallbackQuery):
+    """Buttons on messages from before the keyboard existed still work."""
     try:
         user = cq.from_user
         session = albums.get(user.id)
         action = cq.data.split(":")[1] if ":" in cq.data else ""
-
+        await cq.answer()
         if session is None:
-            await cq.answer(tr("en", "album_gone"), show_alert=True)
+            await drop_keyboard(client, cq.message.chat.id)
+            await cq.message.edit_text(tr("en", "album_gone"))
         elif action == "cancel":
             albums.cancel(user.id)
-            await cq.answer()
-            await cq.message.edit_text(tr("en", "album_cancelled"))
+            await drop_keyboard(client, cq.message.chat.id)
+            await _show(client, session, cq.message.chat.id, tr("en", "album_cancelled"), None)
         elif action == "done":
-            await albums.wait_idle(session)
-            items = session.ordered()
-            if not items:
-                await cq.answer(tr("en", "album_empty"), show_alert=True)
-            else:
-                settings = await user_links.get_settings(user.id)
-                title = session.title or albums.default_title(items)
-                doc = await user_links.create_album(user.id, title, items, settings)
-                albums.cancel(user.id)
-                links = await _build_links(download_path=f"/a/{doc['code']}", stream_path=f"/a/{doc['code']}",
-                                           media_name=title, media_size="", shortener=False)
-                await cq.answer()
-                text, markup = albums.ready_view(doc, links["stream_link"])
-                await cq.message.edit_text(text, reply_markup=markup, disable_web_page_preview=True)
-                await _log_album(client, user, doc, links["stream_link"])
-        else:
-            await cq.answer()
+            await _finish(client, user, session, cq.message.chat.id)
     except Exception as e:
         logger.error(f"Album callback error: {e}", exc_info=True)
-        try:
-            await cq.answer(tr("en", "error"), show_alert=True)
-        except Exception:
-            pass
     cq.stop_propagation()
