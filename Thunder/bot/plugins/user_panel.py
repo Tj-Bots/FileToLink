@@ -274,11 +274,12 @@ async def settings_callback(client: Client, cq: CallbackQuery):
 # ------------------------------------------------------------------ my links
 
 def _label(lang: str, doc: dict) -> str:
+    name = ("📁 " if user_links.is_album(doc) else "") + _short(doc["file_name"])
     if user_links.link_state(doc) != "ok":
-        return f"🔴 {_short(doc['file_name'])}"
+        return f"🔴 {name}"
     if not doc.get("expires_at"):
-        return f"🟢 {_short(doc['file_name'])} · ♾"
-    return f"🟢 {_short(doc['file_name'])} · {_left(lang, doc['expires_at'] - _now())}"
+        return f"🟢 {name} · ♾"
+    return f"🟢 {name} · {_left(lang, doc['expires_at'] - _now())}"
 
 
 def _status(lang: str, doc: dict) -> str:
@@ -316,17 +317,26 @@ async def _list_view(lang: str, uid: int, page: int):
 async def _detail_view(lang: str, doc: dict, page: int):
     """The same card as the message a new link arrives in, plus extend / revoke."""
     live = user_links.link_state(doc) == "ok"
-    text = tr(lang, "detail", name=_safe(doc["file_name"]), size=humanbytes(doc.get("file_size") or 0),
-              status=_status(lang, doc), created=doc["created_at"].strftime("%d.%m.%Y"))
+    album = user_links.is_album(doc)
+    common = dict(size=humanbytes(doc.get("file_size") or 0), status=_status(lang, doc),
+                  created=doc["created_at"].strftime("%d.%m.%Y"))
+    if album:
+        text = tr(lang, "detail_album", name=_safe(doc["file_name"]), n=len(doc.get("items") or []), **common)
+    else:
+        text = tr(lang, "detail", name=_safe(doc["file_name"]), **common)
     code = doc["code"]
     rows = []
     if live:
         download_path, stream_path = user_links.link_paths(doc)
         links = await _build_links(download_path=download_path, stream_path=stream_path,
                                    media_name=doc["file_name"], media_size="", shortener=False)
-        text += tr(lang, "detail_links", download=links["online_link"], watch=links["stream_link"])
-        rows.append([B(tr(lang, "b_watch"), url=links["stream_link"], style=ButtonStyle.SUCCESS),
-                     B(tr(lang, "b_download"), url=links["online_link"], style=ButtonStyle.SUCCESS)])
+        if album:
+            text += tr(lang, "detail_album_link", url=links["stream_link"])
+            rows.append([B(tr(lang, "b_open_album"), url=links["stream_link"], style=ButtonStyle.SUCCESS)])
+        else:
+            text += tr(lang, "detail_links", download=links["online_link"], watch=links["stream_link"])
+            rows.append([B(tr(lang, "b_watch"), url=links["stream_link"], style=ButtonStyle.SUCCESS),
+                         B(tr(lang, "b_download"), url=links["online_link"], style=ButtonStyle.SUCCESS)])
     else:
         text += tr(lang, "dead")
     rows.append([B(tr(lang, "b_extend"), callback_data=f"ml:e:{code}:{page}"),

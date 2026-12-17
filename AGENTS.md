@@ -33,6 +33,7 @@ Thunder/
 │   ├── clients.py           # Multi-client management
 │   └── plugins/
 │       ├── admin.py         # Owner commands: /users /broadcast /status /stats /restart /log /authorize /deauthorize /listauth /ban /unban /shell /speedtest
+│       ├── album.py         # /batch album mode (Done / Cancel)
 │       ├── callbacks.py     # Inline keyboard handlers
 │       ├── common.py        # User commands: /start /help /about /dc /ping
 │       ├── stream.py        # /link (groups), private/channel media handlers

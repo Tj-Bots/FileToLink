@@ -15,6 +15,7 @@ def get_commands():
         "about": "Get information about the bot",
         "help": "Show help and usage instructions",
         "settings": "Link lifetime and history",
+        "batch": "Send several files and get one album link",
         "mylinks": "See, extend or revoke your links",
         "status": "(Admin) View bot details and current workload",
         "stats": "(Admin) View usage statistics and resource consumption",

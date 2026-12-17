@@ -6,6 +6,7 @@ replies with the direct download and streaming links.
 
 import asyncio
 import secrets
+import time
 from typing import Any, Dict, Optional
 
 from pyrogram import Client, enums, filters
@@ -21,7 +22,7 @@ from Thunder.utils.database import db
 from Thunder.utils.decorators import (check_banned, get_shortener_status,
                                       require_token)
 from Thunder.utils.force_channel import force_channel_check
-from Thunder.utils import chat_settings, user_links
+from Thunder.utils import albums, chat_settings, user_links
 from Thunder.utils.bot_i18n import tr
 from Thunder.utils.logger import logger
 from Thunder.utils.messages import (
@@ -325,6 +326,11 @@ async def private_receive_handler(bot: Client, msg: Message, **kwargs):
         if not message.from_user:
             return
 
+        session = albums.get(message.from_user.id)
+        if session is not None:
+            await add_to_album(client, message, session)
+            return
+
         notification_msg = handler_kwargs.get('notification_msg')
 
         await log_newusr(client, message.from_user.id, message.from_user.first_name or "")
@@ -481,6 +487,29 @@ async def channel_receive_handler(bot: Client, msg: Message):
         return
 
     await handle_rate_limited_request(bot, msg, _actual_channel_receive_handler, rl_user_id=rl_user_id)
+
+
+async def add_to_album(client: Client, message: Message, session: albums.Session):
+    """A file sent while /batch is open: store it and add it to the album."""
+    if session.full():
+        await message.reply_text(tr('en', 'album_full', max=Var.MAX_BATCH_FILES), quote=True)
+        return
+    session.pending += 1
+    try:
+        canonical_record, stored_msg, reused_existing = await get_or_create_canonical_file(message, fwd_media)
+        if reused_existing and stored_msg:
+            await safe_delete_message(stored_msg)
+        if not canonical_record:
+            await message.reply_text(tr('en', 'album_skip'), quote=True)
+            return
+        session.items[message.id] = albums.item_from_record(canonical_record)
+        session.touched = time.monotonic()
+    except Exception as e:
+        logger.error(f"Could not add message {message.id} to the album: {e}", exc_info=True)
+        await message.reply_text(tr('en', 'album_skip'), quote=True)
+    finally:
+        session.pending -= 1
+    await albums.refresh_status(session)
 
 
 async def process_single(

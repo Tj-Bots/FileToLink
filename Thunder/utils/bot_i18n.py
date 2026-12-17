@@ -43,6 +43,7 @@ _EN = {
         "⚙️ **Commands**\n"
         "> /settings · link lifetime and history\n"
         "> /mylinks · see, extend or revoke your links\n"
+        "> /batch · one link for several files\n"
         "> /link · make links in groups\n"
         "> /ping · /dc · /about"
     ),
@@ -119,6 +120,38 @@ _EN = {
     "group_listed": "✅ **Done.** This group is now in your /settings, under Groups.",
     "admins_only": "Only admins of this chat can change its settings.",
     "not_admin": "You and I must both be admins there.",
+    # ---- album mode (/batch)
+    "album_status": (
+        "📁 **Album mode**\n\n"
+        "> 📦 **Files :** `{n}` / `{max}`\n"
+        "> 🏷 **Name :** `{title}`\n\n"
+        "**Send the files, then press Done.**\n"
+        "Send a text message to name the album."
+    ),
+    "album_untitled": "not set",
+    "b_done": "✅ Done", "b_album_cancel": "✖️ Cancel", "b_open_album": "🖥 Open album",
+    "album_ready": (
+        "--__**Your Album Generated !**__--\n\n"
+        "> 🏷 **Album :** `{title}`\n"
+        "> 📦 **Files :** `{n}`\n"
+        "> 💾 **Total size :** `{size}`\n"
+        "> ⏳ **Valid for :** `{validity}`\n\n"
+        "🖥 **Open :**\n> {url}"
+    ),
+    "album_cancelled": "✖️ **Album cancelled.**",
+    "album_empty": "Send at least one file first.",
+    "album_full": "The album is full ({max} files). Press Done.",
+    "album_skip": "⚠️ I could not add that file to the album.",
+    "album_gone": "There is no album in progress. Send /batch to start one.",
+    "detail_album": (
+        "--__**Album Details**__--\n\n"
+        "> 🏷 **Album :** `{name}`\n"
+        "> 📦 **Files :** `{n}`\n"
+        "> 💾 **Total size :** `{size}`\n"
+        "> ⏳ **Valid for :** `{status}`\n"
+        "> 📅 **Created on :** `{created}`"
+    ),
+    "detail_album_link": "\n\n🖥 **Open :**\n> {url}",
     # ---- my links
     "links": "🗂 **My links**\n\n> 🔗 **Total links :** `{n}`\n> Tap a link to manage it.",
     "links_empty": "🗂 **My links**\n\n> You have no links yet.\n> Send me a file and its link will show up here.",
@@ -144,7 +177,7 @@ _EN = {
 }
 
 # Texts that are not converted: toasts (shown as plain popups) and durations.
-_PLAIN = {"saved", "extended", "deleted", "cleared", "gone", "error", "d", "h", "m", "admins_only", "not_admin"}
+_PLAIN = {"album_empty", "album_full", "album_gone", "saved", "extended", "deleted", "cleared", "gone", "error", "d", "h", "m", "admins_only", "not_admin"}
 
 T: dict[str, dict[str, str]] = {"en": {k: (v if k in _PLAIN else sc(v)) for k, v in _EN.items()}}
 

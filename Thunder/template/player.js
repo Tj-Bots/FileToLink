@@ -838,7 +838,7 @@
     onEvt('seeked', () => setLoading(false));
     onEvt('canplay', () => setLoading(false));
     onEvt('loadeddata', () => { stage.classList.remove('no-frame'); setLoading(false); setResolution(); hookOverlay(); });
-    onEvt('loadedmetadata', () => { setDuration(el.duration); setResolution(); renderTracks(); autoPickSub(); hookOverlay(); });
+    onEvt('loadedmetadata', () => { if (/[?&]autoplay=1/.test(location.search)) play(); setDuration(el.duration); setResolution(); renderTracks(); autoPickSub(); hookOverlay(); });
     onEvt('durationchange', () => setDuration(el.duration));
     onEvt('resize', setResolution);
     onEvt('statechange', (e) => {
@@ -853,7 +853,14 @@
         renderBuffered();
     });
     onEvt('progress', renderBuffered);
-    onEvt('ended', () => { setState(); showControls(); });
+    onEvt('ended', () => {
+        setState(); showControls();
+        // In an album, move on to the next file after a short pause.
+        if (CFG.nextUrl) {
+            toast(t('next'));
+            setTimeout(() => { location.href = `${CFG.nextUrl}?autoplay=1`; }, 1500);
+        }
+    });
     onEvt('volumechange', renderVolume);
     onEvt('ratechange', renderSpeed);
     onEvt('trackschange', () => { renderTracks(); autoPickSub(); });

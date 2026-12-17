@@ -63,21 +63,7 @@ def _purge_at(expires_at: Optional[datetime.datetime]) -> Optional[datetime.date
     return expires_at + KEEP_EXPIRED if expires_at else None
 
 
-async def create_link(user_id: int, file_record: Dict[str, Any], settings: Dict[str, Any],
-                      listed: bool = True) -> Dict[str, Any]:
-    now = _now()
-    expires_at = _expiry(settings["link_ttl"], now)
-    doc = {
-        "user_id": user_id,
-        "public_hash": file_record["public_hash"],
-        "file_name": str(file_record.get("file_name") or "file"),
-        "file_size": int(file_record.get("file_size") or 0),
-        "created_at": now,
-        "expires_at": expires_at,
-        "purge_at": _purge_at(expires_at),
-        "revoked": False,
-        "hidden": not (settings["history"] and listed),
-    }
+async def _insert(doc: Dict[str, Any]) -> Dict[str, Any]:
     for _ in range(5):
         doc["code"] = secrets.token_urlsafe(CODE_BYTES)
         try:
@@ -89,7 +75,56 @@ async def create_link(user_id: int, file_record: Dict[str, Any], settings: Dict[
     raise RuntimeError("could not allocate a link code")
 
 
+async def create_link(user_id: int, file_record: Dict[str, Any], settings: Dict[str, Any],
+                      listed: bool = True) -> Dict[str, Any]:
+    now = _now()
+    expires_at = _expiry(settings["link_ttl"], now)
+    return await _insert({
+        "user_id": user_id,
+        "public_hash": file_record["public_hash"],
+        "file_name": str(file_record.get("file_name") or "file"),
+        "file_size": int(file_record.get("file_size") or 0),
+        "created_at": now,
+        "expires_at": expires_at,
+        "purge_at": _purge_at(expires_at),
+        "revoked": False,
+        "hidden": not (settings["history"] and listed),
+    })
+
+
+async def create_album(user_id: int, title: str, items: list, settings: Dict[str, Any]) -> Dict[str, Any]:
+    """One link for several files. Lives in the same collection as single links, so
+    its lifetime, "My links" entry, extension and revocation all work the same."""
+    now = _now()
+    expires_at = _expiry(settings["link_ttl"], now)
+    return await _insert({
+        "kind": "album",
+        "ttl": settings["link_ttl"],
+        "user_id": user_id,
+        "file_name": title,
+        "file_size": sum(int(i.get("file_size") or 0) for i in items),
+        "items": items,
+        "created_at": now,
+        "expires_at": expires_at,
+        "purge_at": _purge_at(expires_at),
+        "revoked": False,
+        "hidden": not settings["history"],
+    })
+
+
+def is_album(doc: Optional[Dict[str, Any]]) -> bool:
+    return bool(doc) and doc.get("kind") == "album"
+
+
+def album_item_paths(code: str, index: int, name: str) -> tuple[str, str]:
+    """(download path, watch page path) of one file inside an album."""
+    safe = quote_media_name(name)
+    return f"/a/{code}/{index}/{safe}", f"/watch/a/{code}/{index}/{safe}"
+
+
 def link_paths(doc: Dict[str, Any]) -> tuple[str, str]:
+    if is_album(doc):
+        return f"/a/{doc['code']}", f"/a/{doc['code']}"
     name = quote_media_name(doc["file_name"])
     return f"/l/{doc['code']}/{name}", f"/watch/l/{doc['code']}/{name}"
 

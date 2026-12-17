@@ -57,6 +57,17 @@
     </header>
 
     <main class="page">
+        {% if album %}
+        <nav class="album-bar" aria-label="Album">
+            <a class="album-back" href="{{ album.url }}">
+                <svg viewBox="0 0 24 24"><path d="M10 4H4a2 2 0 00-2 2v12a2 2 0 002 2h16a2 2 0 002-2V8a2 2 0 00-2-2h-8l-2-2z"/></svg>
+                <span class="album-title">{{ album.title }}</span>
+            </a>
+            <span class="album-pos">{{ album.index }} / {{ album.total }}</span>
+            {% if album.prev_url %}<a class="album-step album-step--prev" href="{{ album.prev_url }}" data-i18n="prev">Previous</a>{% endif %}
+            {% if album.next_url %}<a class="album-step album-step--next" id="albumNext" href="{{ album.next_url }}" data-i18n="next">Next</a>{% endif %}
+        </nav>
+        {% endif %}
         <section class="watch{% if is_video %} watch--video{% elif is_audio %} watch--audio{% else %} watch--file{% endif %}">
             {% if is_video or is_audio %}
             <div class="ambient" id="ambient" aria-hidden="true"></div>
@@ -338,7 +349,7 @@
     <div class="page-toast" id="pageToast" role="status" hidden></div>
 
     <script>
-        window.__CINEMA_CONFIG__ = {"src": {{ stream_url | tojson }}, "mimeType": {{ mime_type | tojson }}, "fileName": {{ file_name | tojson }}, "isVideo": {{ is_video | tojson }}, "isAudio": {{ is_audio | tojson }}};
+        window.__CINEMA_CONFIG__ = {"src": {{ stream_url | tojson }}, "mimeType": {{ mime_type | tojson }}, "fileName": {{ file_name | tojson }}, "isVideo": {{ is_video | tojson }}, "isAudio": {{ is_audio | tojson }}, "nextUrl": {% if album %}{{ album.next_url | tojson }}{% else %}null{% endif %}};
     </script>
     <script src="/assets/i18n.js?v={{ asset_version }}"></script>
     {% if is_video or is_audio %}

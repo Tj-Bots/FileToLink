@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>{{ title }}</title>
+    <meta name="theme-color" content="#0a0d14">
+    <meta name="color-scheme" content="dark">
+
+    <link rel="icon" type="image/png" href="{{ logo_url }}">
+    <link rel="apple-touch-icon" href="{{ logo_url }}">
+
+    <meta name="description" content="Album: {{ title }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ title }}">
+    <meta property="og:description" content="Album · {{ count }} files">
+    <meta property="og:image" content="{{ logo_url }}">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="{{ title }}">
+    <meta name="twitter:image" content="{{ logo_url }}">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap"
+        rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript>
+        <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
+    </noscript>
+    <link rel="stylesheet" href="/assets/player.css?v={{ asset_version }}">
+</head>
+
+<body>
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <header class="topbar" id="topbar">
+      <div class="topbar-in">
+        <a class="brand" href="https://t.me/TJ_Bots" target="_blank" rel="noopener noreferrer">
+            <img src="{{ logo_url }}" alt="" width="32" height="32">
+            <span>TJ Bots</span>
+        </a>
+        <div class="lang" id="langWrap">
+            <button class="lang-btn" id="langBtn" type="button" aria-haspopup="listbox" aria-expanded="false" data-i18n-aria="language" aria-label="Language">
+                <span class="lang-code" id="langCode">EN</span>
+                <span class="lang-name" id="langName">English</span>
+                <svg class="lang-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+            </button>
+            <div class="lang-menu" id="langMenu" role="listbox" hidden></div>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+        <section class="details album-head">
+            <div class="album-kicker">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4a2 2 0 00-2 2v12a2 2 0 002 2h16a2 2 0 002-2V8a2 2 0 00-2-2h-8l-2-2z"/></svg>
+                <span data-i18n="album">Album</span>
+            </div>
+            <h1 class="title">{{ title }}</h1>
+            <div class="chips chips--meta">
+                <span class="chip">
+                    <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm4 18H6V4h7v5h5v11z"/></svg>
+                    <span><span data-i18n="files">Files</span>: {{ count }}</span>
+                </span>
+                <span class="chip">
+                    <svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+                    <span>{{ total_size }}</span>
+                </span>
+                <span class="chip">
+                    <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z"/></svg>
+                    <span>{% if expires %}{{ expires }}{% else %}&#8734;{% endif %}</span>
+                </span>
+            </div>
+        </section>
+
+        <section class="album-list">
+            {% for it in items %}
+            <div class="album-item">
+                <span class="album-n">{{ it.index }}</span>
+                <div class="album-ico album-ico--{{ it.kind }}">{% if it.kind == "video" %}<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>{% elif it.kind == "audio" %}<svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1014 17V7h4V3h-6z"/></svg>{% elif it.kind == "image" %}<svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>{% elif it.kind == "other" %}<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm4 18H6V4h7v5h5v11z"/></svg>{% endif %}</div>
+                <div class="album-info">
+                    <div class="album-name">{{ it.name }}</div>
+                    <div class="album-size">{{ it.size }}</div>
+                </div>
+                <div class="album-act">
+                    {% if it.watch_url %}
+                    <a class="btn btn--primary" href="{{ it.watch_url }}">
+                        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        <span data-i18n="watch">Watch</span>
+                    </a>
+                    {% endif %}
+                    <a class="btn" href="{{ it.download_url }}" download="{{ it.name }}">
+                        <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                        <span data-i18n="download">Download</span>
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </section>
+    </main>
+
+    <footer class="foot">
+        <a href="https://t.me/TJ_Bots" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71l-4.14-3.05-2 1.94c-.24.24-.44.44-.9.44z"/></svg>
+            @TJ_Bots
+        </a>
+    </footer>
+
+    <div class="page-toast" id="pageToast" role="status" hidden></div>
+
+    <script>
+        window.__CINEMA_CONFIG__ = {"album": true};
+    </script>
+    <script src="/assets/i18n.js?v={{ asset_version }}"></script>
+    <script src="/assets/player.js?v={{ asset_version }}"></script>
+</body>
+
+</html>

@@ -96,8 +96,12 @@ async def render_media_page(
     *,
     mime_type: str = "application/octet-stream",
     file_size: int = 0,
+    album: dict | None = None,
 ) -> str:
     """Render the player page for one file.
+
+    ``album`` (title, url, index, total, prev_url, next_url) adds the album bar
+    and lets the player move on to the next file when this one ends.
 
     ``stream_url`` must be percent-encoded and carry ``?disposition=inline``; the
     template escapes it (``|tojson`` in the config script, autoescape in markup).
@@ -118,6 +122,23 @@ async def render_media_page(
         is_image=kind == "image",
         site_name=SITE_NAME,
         repo_url=REPO_URL,
+        logo_url=urllib.parse.urljoin(Var.URL, LOGO_PATH) if Var.URL else f"/{LOGO_PATH}",
+        asset_version=ASSET_VERSION,
+        album=album,
+    )
+
+
+async def render_album_page(title: str, items: list, *, total_size: int, expires: str | None) -> str:
+    """The page that lists an album's files. Each item: name, size, kind, index,
+    download_url and watch_url (None when the file cannot be played)."""
+    return template_env.render_template(
+        "album.html",
+        title=title,
+        items=items,
+        count=len(items),
+        total_size=humanbytes(total_size) if total_size else "0 B",
+        expires=expires,
+        site_name=SITE_NAME,
         logo_url=urllib.parse.urljoin(Var.URL, LOGO_PATH) if Var.URL else f"/{LOGO_PATH}",
         asset_version=ASSET_VERSION,
     )

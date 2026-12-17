@@ -34,7 +34,8 @@ from Thunder.utils.mkv_subtitles import (
     subtitle_track_indexed,
 )
 from Thunder.utils import user_links
-from Thunder.utils.render_template import render_media_page, render_page
+from Thunder.utils.human_readable import humanbytes
+from Thunder.utils.render_template import classify_media, render_album_page, render_media_page, render_page
 from Thunder.utils.time_format import get_readable_time
 from Thunder.vars import Var
 
@@ -409,7 +410,7 @@ async def media_options(request: web.Request):
     })
 
 
-async def _preview_response(file_record: dict, src: str) -> web.Response:
+async def _preview_response(file_record: dict, src: str, album: dict | None = None) -> web.Response:
     """The watch page for a stored file, playing from `src` (its download URL)."""
     file_name = file_record.get("file_name") or "file"
     rendered_page = await render_media_page(
@@ -417,6 +418,7 @@ async def _preview_response(file_record: dict, src: str) -> web.Response:
         f"{src}?disposition=inline",
         mime_type=file_record.get("mime_type") or "application/octet-stream",
         file_size=int(file_record.get("file_size") or 0),
+        album=album,
     )
     response = web.Response(
         text=rendered_page,
@@ -456,10 +458,121 @@ async def _personal_file(code: str):
     link, state = await user_links.resolve(code)
     if state != "ok":
         return None, None, _link_gone(state)
+    if user_links.is_album(link):
+        return None, None, _link_gone("missing")   # an album code is not a file link
     file_record = await get_file_by_hash(link["public_hash"], raise_on_error=False)
     if not file_record:
         return None, None, _link_gone("missing")
     return link, file_record, None
+
+
+# ---- albums: /a/<code> (the list), /a/<code>/<n>/<name> (a file), /watch/a/... (its player)
+
+_PLAYABLE = ("video", "audio", "image")
+
+
+def _is_playable(item: dict) -> bool:
+    return classify_media(item.get("file_name", ""), item.get("mime_type", "")) in _PLAYABLE
+
+
+def _neighbour(items: list, index: int, step: int):
+    """The nearest playable file before (-1) or after (+1) `index`, or None."""
+    i = index + step
+    while 0 <= i < len(items):
+        if _is_playable(items[i]):
+            return i
+        i += step
+    return None
+
+
+async def _album_doc(code: str):
+    link, state = await user_links.resolve(code)
+    if state != "ok" or not user_links.is_album(link):
+        return None, _link_gone(state if state != "ok" else "missing")
+    return link, None
+
+
+async def _album_item(request: web.Request):
+    """(album, index, file record, None) for a live album file, else (…, a response to return)."""
+    album, gone = await _album_doc(request.match_info["code"])
+    if gone is not None:
+        return None, None, None, gone
+    items = album.get("items") or []
+    try:
+        index = int(request.match_info["idx"])
+    except ValueError:
+        index = -1
+    if not 0 <= index < len(items):
+        return None, None, None, _link_gone("missing")
+    record = await get_file_by_hash(items[index]["public_hash"], raise_on_error=False)
+    if not record:
+        return None, None, None, _link_gone("missing")
+    return album, index, record, None
+
+
+@routes.get(r"/a/{code}", allow_head=True)
+async def album_page(request: web.Request):
+    try:
+        album, gone = await _album_doc(request.match_info["code"])
+        if gone is not None:
+            return gone
+        items = []
+        for index, item in enumerate(album.get("items") or []):
+            download, watch = user_links.album_item_paths(album["code"], index, item["file_name"])
+            items.append({
+                "index": index + 1,
+                "name": item["file_name"],
+                "size": humanbytes(int(item.get("file_size") or 0)),
+                "kind": classify_media(item["file_name"], item.get("mime_type", "")),
+                "download_url": download,
+                "watch_url": watch if _is_playable(item) else None,
+            })
+        expires = album.get("expires_at")
+        page = await render_album_page(
+            album["file_name"], items, total_size=int(album.get("file_size") or 0),
+            expires=expires.strftime("%d.%m.%Y %H:%M UTC") if expires else None)
+        response = web.Response(text=page, content_type="text/html", headers={
+            "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff"})
+        response.enable_compression()
+        return response
+    except Exception as e:
+        error_id = secrets.token_hex(6)
+        logger.error(f"Album page error {error_id}: {e}", exc_info=True)
+        raise web.HTTPInternalServerError(text=f"Server error occurred: {error_id}") from e
+
+
+@routes.get(r"/watch/a/{code}/{idx}/{name:.+}", allow_head=True)
+async def album_item_preview(request: web.Request):
+    try:
+        album, index, record, gone = await _album_item(request)
+        if gone is not None:
+            return gone
+        items, code = album["items"], album["code"]
+
+        def watch_url(i):
+            return None if i is None else user_links.album_item_paths(code, i, items[i]["file_name"])[1]
+
+        nav = {
+            "title": album["file_name"], "url": f"/a/{code}", "index": index + 1, "total": len(items),
+            "prev_url": watch_url(_neighbour(items, index, -1)),
+            "next_url": watch_url(_neighbour(items, index, +1)),
+        }
+        download = user_links.album_item_paths(code, index, items[index]["file_name"])[0]
+        return await _preview_response(record, f"{Var.URL.rstrip('/')}{download}", album=nav)
+    except web.HTTPException:
+        raise
+    except Exception as e:
+        error_id = secrets.token_hex(6)
+        logger.error(f"Album preview error {error_id}: {e}", exc_info=True)
+        raise web.HTTPInternalServerError(text=f"Server error occurred: {error_id}") from e
+
+
+@routes.get(r"/a/{code}/{idx}/{name:.+}", allow_head=True)
+async def album_item_delivery(request: web.Request):
+    album, index, record, gone = await _album_item(request)
+    if gone is not None:
+        return gone
+    return await _deliver_canonical(request, record["public_hash"], record)
 
 
 @routes.get(r"/watch/l/{code}/{name:.+}", allow_head=True)
