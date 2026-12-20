@@ -62,8 +62,8 @@ svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
 }
 .topbar-in { max-width: 1120px; margin: 0 auto; padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: .2px; }
-.brand img { width: 36px; height: 36px; border-radius: 10px; box-shadow: 0 6px 22px rgba(0, 0, 0, .55); transition: transform .4s var(--ease); }
-.brand:hover img { transform: rotate(-8deg) scale(1.06); }
+.brand-mark { width: 36px; height: 36px; border-radius: 11px; box-shadow: 0 6px 22px rgba(0, 0, 0, .55); transition: transform .4s var(--ease); }
+.brand:hover .brand-mark { transform: rotate(-6deg) scale(1.05); }
 .brand span { background: linear-gradient(90deg, #fff, #a1a1aa); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lang { position: relative; }
 .lang-btn {
@@ -202,7 +202,8 @@ svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
 .foot { text-align: center; padding: 28px 16px calc(28px + var(--safe-b)); color: var(--muted); font-size: 14px; }
 .foot a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; transition: color .2s, background .2s; }
 .foot a:hover { color: #fff; background: var(--surface); }
-.foot svg { width: 18px; height: 18px; color: #29a9eb; }
+.foot svg { width: 18px; height: 18px; color: var(--muted); }
+.foot a:hover svg { color: #fff; }
 
 .page-toast {
     position: fixed; left: 50%; bottom: calc(24px + var(--safe-b)); z-index: 50; transform: translateX(-50%);
