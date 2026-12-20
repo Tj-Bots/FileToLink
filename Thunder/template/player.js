@@ -112,8 +112,9 @@
     const onScroll = () => topbar?.classList.toggle('scrolled', window.scrollY > 8);
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
-    // Material-style press wave on every page button.
-    document.addEventListener('pointerdown', (e) => {
+    // Material-style press wave on every page button. It starts on click, not on touch-down:
+    // a finger that begins a scroll on a button never clicks, so no wave jumps while scrolling.
+    document.addEventListener('click', (e) => {
         const btn = e.target.closest('.btn, .quick-btn');
         if (!btn) return;
         const r = btn.getBoundingClientRect();
