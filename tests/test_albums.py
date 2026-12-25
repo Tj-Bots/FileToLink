@@ -124,7 +124,7 @@ def _request(code, index):
 async def test_a_bad_index_is_not_found(fake_db, monkeypatch):
     doc = await user_links.create_album(7, "t", [albums.item_from_record(FILES[0])], await user_links.get_settings(7))
 
-    async def by_hash(h, raise_on_error=False):
+    async def by_hash(h):
         return dict(FILES[0], canonical_message_id=1)
 
     monkeypatch.setattr(stream_routes, "get_file_by_hash", by_hash)

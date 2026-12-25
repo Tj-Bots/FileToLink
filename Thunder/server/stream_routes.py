@@ -1514,7 +1514,7 @@ async def _personal_file(code: str):
         return None, None, _link_gone(state)
     if user_links.is_album(link):
         return None, None, _link_gone("missing")   # an album code is not a file link
-    file_record = await get_file_by_hash(link["public_hash"], raise_on_error=False)
+    file_record = await get_file_by_hash(link["public_hash"])
     if not file_record:
         return None, None, _link_gone("missing")
     return link, file_record, None
@@ -1558,7 +1558,7 @@ async def _album_item(request: web.Request):
         index = -1
     if not 0 <= index < len(items):
         return None, None, None, _link_gone("missing")
-    record = await get_file_by_hash(items[index]["public_hash"], raise_on_error=False)
+    record = await get_file_by_hash(items[index]["public_hash"])
     if not record:
         return None, None, None, _link_gone("missing")
     return album, index, record, None

@@ -167,7 +167,7 @@ async def test_route_refuses_an_expired_link(fake_db, monkeypatch):
 async def test_route_serves_a_live_link(fake_db, monkeypatch):
     code = (await user_links.personal_links(1, FILE, shortener=False))["code"]
 
-    async def fake_get_file_by_hash(h, raise_on_error=False):
+    async def fake_get_file_by_hash(h):
         return {**FILE, "canonical_message_id": 5} if h == "abc123" else None
 
     monkeypatch.setattr(stream_routes, "get_file_by_hash", fake_get_file_by_hash)
