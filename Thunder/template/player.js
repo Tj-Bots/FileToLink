@@ -95,12 +95,12 @@
         return `${h ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`;
     };
     let pageToastTimer;
-    const pageToast = (msg) => {
+    const pageToast = (msg, ms = 2200) => {
         const el = $('pageToast');
         if (!el) return;
         el.textContent = msg; el.hidden = false;
         clearTimeout(pageToastTimer);
-        pageToastTimer = setTimeout(() => { el.hidden = true; }, 2200);
+        pageToastTimer = setTimeout(() => { el.hidden = true; }, ms);
     };
     const ua = navigator.userAgent;
     const OS = /android/i.test(ua) ? 'android'
@@ -112,6 +112,17 @@
     const onScroll = () => topbar?.classList.toggle('scrolled', window.scrollY > 8);
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
+    // Logo and footer links light up while held and go dark the moment the finger lifts.
+    let pressed = null;
+    const release = () => { pressed?.classList.remove('pressed'); pressed = null; };
+    document.addEventListener('pointerdown', (e) => {
+        release();
+        pressed = e.target.closest?.('.brand, .foot a') || null;
+        pressed?.classList.add('pressed');
+    });
+    ['pointerup', 'pointercancel', 'dragstart', 'visibilitychange'].forEach((ev) => document.addEventListener(ev, release));
+    ['blur', 'pagehide'].forEach((ev) => window.addEventListener(ev, release));
+
     // ------------------------------------------------------------ page actions
     const copyBtn = $('copyBtn');
     copyBtn?.addEventListener('click', async () => {
@@ -144,6 +155,48 @@
         if (OS !== 'desktop') openInPanel.querySelector('[data-os="desktop"]')?.remove();
         if (OS === 'android') openInPanel.querySelector('[data-os="ios"]')?.remove();
         if (OS === 'ios') openInPanel.querySelector('[data-os="android"]')?.remove();
+        const desk = /windows/i.test(ua) ? 'windows' : /mac/i.test(ua) ? 'mac' : 'linux';
+        openInPanel.querySelectorAll('[data-only]').forEach((a) => { if (a.dataset.only !== desk) a.remove(); });
+
+        const abs = new URL(copyBtn?.dataset.link || location.href, location.href).href.replace(/#/g, '%23');
+        const enc = encodeURIComponent(abs);
+        const title = encodeURIComponent(CFG.fileName || document.title);
+        // An app that is not installed opens its Play Store page instead.
+        const intent = (pkg) => [
+            `intent://${abs.replace(/^https?:\/\//i, '')}#Intent`, `scheme=${abs.split(':')[0]}`,
+            'action=android.intent.action.VIEW', `type=${CFG.isAudio ? 'audio' : 'video'}/*`,
+            ...(pkg ? [`package=${pkg}`] : []), `S.title=${title}`,
+            ...(pkg ? [`S.browser_fallback_url=${encodeURIComponent(`https://play.google.com/store/apps/details?id=${pkg}`)}`] : []),
+            'end'].join(';');
+        const LINKS = {
+            'android-chooser': intent(''), 'android-vlc': intent('org.videolan.vlc'),
+            'android-mx': intent('com.mxtech.videoplayer.ad'), 'android-mxpro': intent('com.mxtech.videoplayer.pro'),
+            'android-next': intent('dev.anilbeesetti.nextplayer'), 'android-mpv': intent('is.xyz.mpv'),
+            'android-just': intent('com.brouken.player'), 'android-nova': intent('org.courville.nova'),
+            'android-splayer': intent('com.young.simple.player'), 'android-nplayer': intent('com.newin.nplayer.pro'),
+            'ios-vlc': `vlc-x-callback://x-callback-url/stream?url=${enc}`,
+            'ios-infuse': `infuse://x-callback-url/play?url=${enc}`, 'ios-nplayer': `nplayer://weblink?url=${enc}`,
+            'ios-outplayer': `outplayer://x-callback-url/play?url=${enc}`,
+            'ios-oplayer': `oplayer://x-callback-url/play?url=${enc}`,
+            'desktop-vlc': `vlc://${abs}`, 'desktop-potplayer': `potplayer://${abs}`,
+            'desktop-kmplayer': `kmplayer://${abs}`, 'desktop-iina': `iina://weblink?url=${enc}`, 'desktop-mpv': `mpv://${abs}`,
+        };
+        openInPanel.querySelectorAll('[data-player]').forEach((a) => {
+            a.href = LINKS[a.dataset.player];
+            if (a.dataset.player.startsWith('android-')) return;
+            // A missing app fails silently here; still being on the page is the only sign.
+            a.addEventListener('click', () => {
+                let left = false;
+                const gone = () => { left = true; };
+                window.addEventListener('blur', gone);
+                document.addEventListener('visibilitychange', gone);
+                setTimeout(() => {
+                    window.removeEventListener('blur', gone);
+                    document.removeEventListener('visibilitychange', gone);
+                    if (!left) pageToast(t('notOpened'), 4500);
+                }, 1500);
+            });
+        });
     }
     const toggleOpenIn = (force) => {
         if (!openInPanel) return;
@@ -459,6 +512,13 @@
             arrowleft: () => seekBy(-5), arrowright: () => seekBy(5), j: () => seekBy(-10), l: () => seekBy(10),
             arrowup: () => { el.volume = Math.min(1, (el.volume || 0) + 0.1); osd(`${Math.round(el.volume * 100)}%`, true); },
             arrowdown: () => { el.volume = Math.max(0, (el.volume || 0) - 0.1); osd(`${Math.round(el.volume * 100)}%`, true); },
+            r: rotate, s: snapshot, i: toggleStats,
+            a: () => {
+                if (!can('aspect')) return;
+                const names = Object.keys(FITS);
+                setFit(names[(names.indexOf(fit) + 1) % names.length]);
+                osd(t(FITS[fit]), true);
+            },
             escape: () => { if (sheetOpen()) closeSheets(); else if (isFs() && !fsEl()) exitFs(); },
         }[k];
         if (!handled) return;
@@ -572,6 +632,66 @@
             } else toast(t('sleepOff'));
             renderSettings();
         })));
+        renderPicture();
+        renderSwitches();
+    };
+
+    // --- picture + engine switches (movi does the work; this is only the panel)
+    // movi reports what the current file and pipeline can do: nothing canvas-based
+    // works once it has handed the file to the browser's own <video>.
+    const can = (what) => { try { return !!el.isControlAvailable?.(what); } catch { return false; } };
+    const FITS = { contain: 'fitContain', cover: 'fitCover', fill: 'fitFill', zoom: 'fitZoom' };
+    let fit = store.get('tj_fit', 'contain');
+    if (!FITS[fit]) fit = 'contain';
+    if (CFG.isVideo && fit !== 'contain') el.setAttribute('objectfit', fit);
+    const setFit = (name) => { fit = name; store.set('tj_fit', name); el.setAttribute('objectfit', name); };
+    const rotate = () => { if (can('rotate')) { el.rotate = ((el.rotate || 0) + 90) % 360; osd(`${el.rotate}°`, true); } };
+    const snapshot = () => { if (can('snapshot')) el.takeSnapshot?.(); };
+    let statsOn = false;
+    const toggleStats = () => {
+        if (!el.toggleNerdStats || !engine()) return;
+        // Our layer covers movi's close button, so the switch (or the I key) closes it.
+        const root = el.shadowRoot;
+        if (root && !root.getElementById('tjStats')) {
+            const css = document.createElement('style');
+            css.id = 'tjStats';
+            css.textContent = '.movi-nerd-stats{direction:ltr}.movi-nerd-stats-close{display:none!important}';
+            root.appendChild(css);
+        }
+        el.toggleNerdStats();
+        statsOn = !statsOn;
+    };
+    const renderPicture = () => {
+        const box = $('pictureGroup');
+        if (!box) return;
+        box.hidden = !can('aspect');
+        $('fitOptions').replaceChildren(...Object.entries(FITS).map(([name, key]) => chip(t(key), name === fit, () => {
+            setFit(name); renderPicture();
+        })));
+    };
+    $('rotateBtn')?.addEventListener('click', rotate);
+    $('snapshotBtn')?.addEventListener('click', snapshot);
+    const renderSwitches = () => {
+        const list = [
+            ['repeat', () => el.loop, () => { el.loop = !el.loop; }, true],
+            ['stableVolume', () => el.stableVolume, () => { el.stableVolume = !el.stableVolume; }, can('stableaudio')],
+            ['cropBars', () => el.cropbars, () => { el.cropbars = !el.cropbars; }, CFG.isVideo && can('aspect')],
+            ['HDR', () => el.hdr, () => { el.hdr = !el.hdr; }, CFG.isVideo && can('hdr')],
+            // On a phone the panel would hide the whole picture.
+            ['stats', () => statsOn, toggleStats, !!engine() && !!el.toggleNerdStats && (statsOn || stage.clientWidth >= 600)],
+        ];
+        $('switchOptions').replaceChildren(...list.filter((x) => x[3]).map(([key, get, flip]) => {
+            const b = document.createElement('button');
+            b.className = 'opt';
+            b.setAttribute('role', 'switch');
+            const show = () => b.setAttribute('aria-checked', String(!!get()));
+            const name = document.createElement('span'); name.className = 'opt-main opt-title'; name.textContent = t(key);
+            const knob = document.createElement('span'); knob.className = 'switch';
+            b.append(name, knob);
+            b.addEventListener('click', () => { flip(); show(); });
+            show();
+            return b;
+        }));
     };
     const renderSpeed = () => {
         if (boosting) return;
@@ -819,7 +939,7 @@
     const onEvt = (name, fn) => el.addEventListener(name, fn);
     onEvt('play', setState);
     onEvt('pause', () => { setState(); showControls(); });
-    onEvt('playing', () => { stage.classList.remove('no-frame'); setLoading(false); scheduleHide(); });
+    onEvt('playing', () => { ui.err.hidden = true; stage.classList.remove('no-frame'); setLoading(false); scheduleHide(); });
     onEvt('waiting', () => setLoading(true));
     onEvt('seeking', () => setLoading(true));
     onEvt('seeked', () => setLoading(false));
@@ -842,6 +962,7 @@
     onEvt('progress', renderBuffered);
     onEvt('ended', () => {
         setState(); showControls();
+        if (el.loop) return;
         // In an album, move on to the next file after a short pause.
         if (CFG.nextUrl) {
             toast(t('next'));
@@ -854,14 +975,16 @@
     onEvt('audiotrackchange', renderTracks);
     onEvt('subtitletrackchange', () => { renderTracks(); mirror(); });
     onEvt('pipchange', (e) => { ui.pipCover.hidden = !e.detail?.pip; });
+    const showError = () => { stage.classList.remove('no-frame'); setLoading(false); ui.err.hidden = false; };
     onEvt('error', () => {
         // movi falls back to native <video> on its own; only a final failure lands here.
-        setTimeout(() => {
-            if (!(el.duration > 0) && !el.currentTime) { stage.classList.remove('no-frame'); setLoading(false); ui.err.hidden = false; }
-        }, 1500);
+        setTimeout(() => { if (!(el.duration > 0) && !el.currentTime) showError(); }, 1500);
     });
+    // movi put up its own error screen, which our layer covers.
+    onEvt('errordisplay', () => setTimeout(() => { if (el.paused || !(el.duration > 0)) showError(); }, 1500));
 
     customElements.whenDefined('movi-player').then(() => {
+        ui.err.hidden = true;
         hookOverlay();
         renderVolume(); renderSpeed(); setState();
         // The overlay is created lazily on some paths; keep looking briefly.
@@ -869,9 +992,9 @@
         const iv = setInterval(() => { if (hookOverlay() || ++tries > 40) clearInterval(iv); }, 250);
     });
     // The module script failed to load (offline CDN, very old browser).
-    setTimeout(() => {
-        if (!customElements.get('movi-player')) { setLoading(false); ui.err.hidden = false; }
-    }, 15000);
+    if (window.__moviFailed) showError();
+    window.addEventListener('movi-load-failed', showError);
+    setTimeout(() => { if (!customElements.get('movi-player')) showError(); }, 15000);
 
     langListeners.push(() => { renderTracks(); renderSettings(); });
     setState();

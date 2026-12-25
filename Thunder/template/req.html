@@ -160,7 +160,10 @@
 
                 <div class="err" id="errorBox" hidden>
                     <p data-i18n="playError">This file can't be played in the browser.</p>
-                    <button class="btn btn--primary" id="errorOpenIn" data-i18n="openExternal">Open In External Player</button>
+                    <div class="err-actions">
+                        <button class="btn btn--primary" id="errorOpenIn" data-i18n="openExternal">Open In External Player</button>
+                        <a class="btn" href="{{ download_url }}" download="{{ file_name }}" data-i18n="download">Download</a>
+                    </div>
                 </div>
 
                 <div class="scrim" id="scrim" hidden></div>
@@ -233,6 +236,17 @@
                         <div class="chips" id="speedOptions"></div>
                         <div class="sheet-label" data-i18n="sleepTimer">Sleep Timer</div>
                         <div class="chips" id="sleepOptions"></div>
+                        {% if is_video %}
+                        <div id="pictureGroup" hidden>
+                            <div class="sheet-label" data-i18n="picture">Picture</div>
+                            <div class="chips" id="fitOptions"></div>
+                            <div class="chips chips--tools">
+                                <button class="chip-btn" id="rotateBtn"><svg viewBox="0 0 24 24"><path d="M15.55 5.55L11 1v3.07a8 8 0 000 15.86v-2.02a6 6 0 010-11.82V10l4.55-4.45zM19.93 11a7.9 7.9 0 00-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.9v2.02a7.9 7.9 0 003.9-1.61l-1.44-1.44c-.75.54-1.59.89-2.46 1.03zm3.89-2.42l1.42 1.41A7.9 7.9 0 0019.93 13h-2.02a5.9 5.9 0 01-1.02 2.48z"/></svg><span data-i18n="rotate">Rotate</span></button>
+                                <button class="chip-btn" id="snapshotBtn"><svg viewBox="0 0 24 24"><path d="M12 9a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM9 3L7.2 5H4a2 2 0 00-2 2v12a2 2 0 002 2h16a2 2 0 002-2V7a2 2 0 00-2-2h-3.2L15 3H9zm3 15a5.5 5.5 0 110-11 5.5 5.5 0 010 11z"/></svg><span data-i18n="snapshot">Save a frame</span></button>
+                            </div>
+                        </div>
+                        {% endif %}
+                        <div class="opts switches" id="switchOptions"></div>
                     </div>
                 </div>
 
@@ -308,30 +322,36 @@
                 <div class="openin-group" data-os="android">
                     <div class="openin-label">Android</div>
                     <div class="openin-grid">
-                        <a href="intent:{{ download_url }}#Intent;action=android.intent.action.VIEW;type=video/*;package=org.videolan.vlc;end">VLC</a>
-                        <a href="intent:{{ download_url }}#Intent;action=android.intent.action.VIEW;type=video/*;package=com.mxtech.videoplayer.ad;S.title={{ file_name | urlencode }};end">MX Player</a>
-                        <a href="intent:{{ download_url }}#Intent;action=android.intent.action.VIEW;type=video/*;package=com.mxtech.videoplayer.pro;S.title={{ file_name | urlencode }};end">MX Pro</a>
-                        <a href="intent:{{ download_url }}#Intent;action=android.intent.action.VIEW;type=video/*;package=dev.anilbeesetti.nextplayer;S.title={{ file_name | urlencode }};end">Next Player</a>
-                        <a href="intent:{{ download_url }}#Intent;action=android.intent.action.VIEW;type=video/*;package=is.xyz.mpv;S.title={{ file_name | urlencode }};end">mpv</a>
-                        <a href="intent:{{ download_url }}#Intent;action=android.intent.action.VIEW;type=video/*;package=com.brouken.player;end">Just Player</a>
+                        <a href="#" data-player="android-chooser" data-i18n="chooseApp">Choose an app</a>
+                        <a href="#" data-player="android-vlc">VLC</a>
+                        <a href="#" data-player="android-mx">MX Player</a>
+                        <a href="#" data-player="android-mxpro">MX Pro</a>
+                        <a href="#" data-player="android-next">Next Player</a>
+                        <a href="#" data-player="android-mpv">mpv</a>
+                        <a href="#" data-player="android-just">Just Player</a>
+                        <a href="#" data-player="android-nova">Nova</a>
+                        <a href="#" data-player="android-splayer">SPlayer</a>
+                        <a href="#" data-player="android-nplayer">nPlayer</a>
                     </div>
                 </div>
                 <div class="openin-group" data-os="ios">
                     <div class="openin-label">iPhone / iPad</div>
                     <div class="openin-grid">
-                        <a href="vlc-x-callback://x-callback-url/stream?url={{ download_url }}">VLC</a>
-                        <a href="infuse://x-callback-url/play?url={{ download_url }}">Infuse</a>
-                        <a href="nplayer://weblink?url={{ download_url }}">nPlayer</a>
-                        <a href="outplayer://{{ download_url }}">Outplayer</a>
+                        <a href="#" data-player="ios-vlc">VLC</a>
+                        <a href="#" data-player="ios-infuse">Infuse</a>
+                        <a href="#" data-player="ios-nplayer">nPlayer</a>
+                        <a href="#" data-player="ios-outplayer">Outplayer</a>
+                        <a href="#" data-player="ios-oplayer">OPlayer</a>
                     </div>
                 </div>
                 <div class="openin-group" data-os="desktop">
                     <div class="openin-label" data-i18n="desktop">Desktop</div>
                     <div class="openin-grid">
-                        <a href="vlc://{{ download_url }}">VLC</a>
-                        <a href="potplayer://{{ download_url }}">PotPlayer</a>
-                        <a href="iina://weblink?url={{ download_url }}">IINA</a>
-                        <a href="mpv://{{ download_url }}">mpv</a>
+                        <a href="#" data-player="desktop-vlc">VLC</a>
+                        <a data-only="windows" href="#" data-player="desktop-potplayer">PotPlayer</a>
+                        <a data-only="windows" href="#" data-player="desktop-kmplayer">KMPlayer</a>
+                        <a data-only="mac" href="#" data-player="desktop-iina">IINA</a>
+                        <a href="#" data-player="desktop-mpv">mpv</a>
                     </div>
                 </div>
             </div>
@@ -357,7 +377,9 @@
     </script>
     <script src="/assets/i18n.js?v={{ asset_version }}"></script>
     {% if is_video or is_audio %}
-    <script type="module" src="https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js"></script>
+    <script type="module" src="https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js"
+        integrity="sha384-MiadXwbnxmwu8zgutuLZHSnaqFF26QjXlnmi3y5MvCedBkHThmEs5+F+ZeRx9m+y" crossorigin="anonymous"
+        onerror="window.__moviFailed = true; window.dispatchEvent(new Event('movi-load-failed'))"></script>
     {% endif %}
     <script src="/assets/player.js?v={{ asset_version }}"></script>
 </body>

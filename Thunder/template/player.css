@@ -62,7 +62,7 @@ svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
 }
 .topbar-in { max-width: 1120px; margin: 0 auto; padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: .2px; }
-.brand-mark { width: 36px; height: 36px; border-radius: 11px; box-shadow: 0 6px 22px rgba(0, 0, 0, .55); transition: transform .4s var(--ease); }
+.brand-mark { width: 36px; height: 36px; border-radius: 11px; box-shadow: 0 6px 22px rgba(0, 0, 0, .55); }
 .brand span { background: linear-gradient(90deg, #fff, #a1a1aa); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lang { position: relative; }
 .lang-btn {
@@ -150,10 +150,10 @@ svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
     position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; text-align: start;
     background: var(--surface-2); border: 1px solid var(--line); transition: border-color .2s, transform .15s, background .2s;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
     .quick-btn:hover { border-color: rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .1); }
-    .quick-btn:active { transform: scale(.98); }
 }
+.quick-btn:active { transform: scale(.98); }
 .quick-btn svg {
     width: 38px; height: 38px; padding: 9px; border-radius: 12px; color: #fff; background: var(--grad);
     box-shadow: 0 6px 18px rgba(0, 0, 0, .45);
@@ -194,12 +194,12 @@ svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
 }
 
 .foot { text-align: center; padding: 28px 16px calc(28px + var(--safe-b)); color: var(--muted); font-size: 14px; }
-.foot a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; transition: color .2s, background .2s; }
+.foot a { direction: ltr; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; }
 .foot svg { width: 18px; height: 18px; color: var(--muted); }
 
 .page-toast {
     position: fixed; left: 50%; bottom: calc(24px + var(--safe-b)); z-index: 50; transform: translateX(-50%);
-    padding: 11px 20px; border-radius: 14px; font-size: 14px; white-space: nowrap;
+    padding: 11px 20px; border-radius: 14px; font-size: 14px; width: max-content; max-width: calc(100vw - 32px); text-align: center;
     background: rgba(18, 23, 38, .85); border: 1px solid var(--line-strong);
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 14px 40px rgba(0, 0, 0, .45);
     animation: toast-in .35s var(--ease);
@@ -412,6 +412,7 @@ svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
 }
 .pip-cover svg { width: 52px; height: 52px; color: var(--accent-2); filter: drop-shadow(0 8px 20px rgba(255, 255, 255, .6)); }
 .pip-cover p, .err p { margin: 0; color: #c3cbdb; }
+.err-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
 .toast {
     position: absolute; left: 50%; top: 16px; transform: translateX(-50%); z-index: 8;
@@ -468,6 +469,15 @@ body.tj-fs .watch { animation: none; }
 .opts-empty { color: var(--muted); font-size: 14px; padding: 8px 2px; }
 .chips .chip-btn { padding: 8px 15px; border-radius: 999px; background: rgba(255, 255, 255, .07); border: 1px solid transparent; font-size: 14px; transition: all .2s; }
 .chips .chip-btn.on { background: var(--grad); color: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, .5); }
+
+.chips .chip-btn svg { width: 17px; height: 17px; margin-inline-end: 7px; vertical-align: -3px; }
+.chips--tools { margin-top: 8px; }
+.switches { margin-top: 18px; }
+.switch { width: 40px; height: 24px; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .14); flex: none; transition: background .2s; }
+.switch::before { content: ''; display: block; width: 18px; height: 18px; border-radius: 50%; background: #c9c9cf; transition: transform .2s var(--ease), background .2s; }
+.opt[aria-checked="true"] .switch { background: #f4f4f5; }
+.opt[aria-checked="true"] .switch::before { transform: translateX(16px); background: #17171a; }
+[dir="rtl"] .opt[aria-checked="true"] .switch::before { transform: translateX(-16px); }
 
 .field { margin: 12px 0 18px; }
 .field-head { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; }
@@ -560,7 +570,9 @@ movi-player.own-subs::part(subtitle-area) { display: none !important; }
 }
 
 /* Hover effects only where a real pointer hovers; on touch they would stay stuck after a tap. */
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
+    .brand-mark { transition: transform .4s var(--ease); }
+    .foot a { transition: color .2s, background .2s; }
     .brand:hover .brand-mark { transform: rotate(-6deg) scale(1.05); }
     .lang-btn:hover { border-color: var(--line-strong); background: rgba(255, 255, 255, .07); }
     .lang-item:hover { background: rgba(255, 255, 255, .07); }
@@ -583,6 +595,13 @@ movi-player.own-subs::part(subtitle-area) { display: none !important; }
     a.album-name:hover { color: #fff; }
     .icon-btn:hover { background: rgba(255, 255, 255, .14); border-color: var(--line-strong); }
 }
+
+/* Held-down effect. player.js adds .pressed while the finger is down and removes it
+   on release; without a transition on touch it is gone in the same frame. */
+.brand.pressed .brand-mark { transform: rotate(-6deg) scale(1.08); }
+.brand.pressed span { background: none; color: #fff; }
+.foot a.pressed { color: #fff; background: rgba(255, 255, 255, .12); transform: scale(.96); }
+.foot a.pressed svg { color: #fff; }
 
 /* States that are not hover and must work on touch too. */
 .lang-btn[aria-expanded="true"] { border-color: var(--line-strong); background: rgba(255, 255, 255, .07); }
