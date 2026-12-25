@@ -124,20 +124,19 @@
     ['blur', 'pagehide'].forEach((ev) => window.addEventListener(ev, release));
 
     // ------------------------------------------------------------ page actions
+    const copyText = async (text) => {
+        try { await navigator.clipboard.writeText(text); return true; } catch { /* older browsers, below */ }
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+    };
     const copyBtn = $('copyBtn');
     copyBtn?.addEventListener('click', async () => {
         const link = copyBtn.dataset.link || location.href;
-        try {
-            await navigator.clipboard.writeText(link);
-            pageToast(t('linkCopied'));
-        } catch {
-            const ta = document.createElement('textarea');
-            ta.value = link; ta.style.position = 'fixed'; ta.style.opacity = '0';
-            document.body.appendChild(ta); ta.select();
-            const ok = document.execCommand('copy');
-            ta.remove();
-            pageToast(ok ? t('linkCopied') : t('copyFailed'));
-        }
+        pageToast(await copyText(link) ? t('linkCopied') : t('copyFailed'));
     });
     const shareBtn = $('shareBtn');
     if (shareBtn && navigator.share) {
@@ -512,7 +511,7 @@
             arrowleft: () => seekBy(-5), arrowright: () => seekBy(5), j: () => seekBy(-10), l: () => seekBy(10),
             arrowup: () => { el.volume = Math.min(1, (el.volume || 0) + 0.1); osd(`${Math.round(el.volume * 100)}%`, true); },
             arrowdown: () => { el.volume = Math.max(0, (el.volume || 0) - 0.1); osd(`${Math.round(el.volume * 100)}%`, true); },
-            r: rotate, s: snapshot, i: toggleStats,
+            r: rotate, s: snapshot, i: () => openInfo(),
             a: () => {
                 if (!can('aspect')) return;
                 const names = Object.keys(FITS);
@@ -647,20 +646,6 @@
     const setFit = (name) => { fit = name; store.set('tj_fit', name); el.setAttribute('objectfit', name); };
     const rotate = () => { if (can('rotate')) { el.rotate = ((el.rotate || 0) + 90) % 360; osd(`${el.rotate}°`, true); } };
     const snapshot = () => { if (can('snapshot')) el.takeSnapshot?.(); };
-    let statsOn = false;
-    const toggleStats = () => {
-        if (!el.toggleNerdStats || !engine()) return;
-        // Our layer covers movi's close button, so the switch (or the I key) closes it.
-        const root = el.shadowRoot;
-        if (root && !root.getElementById('tjStats')) {
-            const css = document.createElement('style');
-            css.id = 'tjStats';
-            css.textContent = '.movi-nerd-stats{direction:ltr}.movi-nerd-stats-close{display:none!important}';
-            root.appendChild(css);
-        }
-        el.toggleNerdStats();
-        statsOn = !statsOn;
-    };
     const renderPicture = () => {
         const box = $('pictureGroup');
         if (!box) return;
@@ -677,8 +662,6 @@
             ['stableVolume', () => el.stableVolume, () => { el.stableVolume = !el.stableVolume; }, can('stableaudio')],
             ['cropBars', () => el.cropbars, () => { el.cropbars = !el.cropbars; }, CFG.isVideo && can('aspect')],
             ['HDR', () => el.hdr, () => { el.hdr = !el.hdr; }, CFG.isVideo && can('hdr')],
-            // On a phone the panel would hide the whole picture.
-            ['stats', () => statsOn, toggleStats, !!engine() && !!el.toggleNerdStats && (statsOn || stage.clientWidth >= 600)],
         ];
         $('switchOptions').replaceChildren(...list.filter((x) => x[3]).map(([key, get, flip]) => {
             const b = document.createElement('button');
@@ -717,11 +700,14 @@
     const CODEC_NAMES = { subrip: 'SRT', srt: 'SRT', ass: 'ASS', ssa: 'SSA', webvtt: 'VTT', mov_text: 'TX3G',
         hdmv_pgs_subtitle: 'PGS', dvd_subtitle: 'VobSub', dvb_subtitle: 'DVB', eac3: 'E-AC3', truehd: 'TrueHD' };
     const CHANNELS = { 1: 'Mono', 2: 'Stereo', 6: '5.1', 8: '7.1' };
+    // Muxers write their own handler name where a real title would go.
+    const titleOf = (tr) => (/^(video|sound|subtitle|core media \w+|iso media.*)\s?(media )?handler$|^iso media/i.test(tr.label || '') ? '' : tr.label || '');
     const trackLabel = (tr, i) => {
         const name = langName(tr.language);
         const enName = (() => { try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(ISO3[(tr.language || '').toLowerCase()] || tr.language); } catch { return ''; } })();
         const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
-        const title = tr.label && !same(tr.label, name) && !same(tr.label, enName) ? tr.label : '';
+        const label = titleOf(tr);
+        const title = label && !same(label, name) && !same(label, enName) ? label : '';
         const main = name || title || t('track', { n: i + 1 });
         const codec = CODEC_NAMES[(tr.codec || '').toLowerCase()] || (tr.codec || '').toUpperCase();
         const extra = [name && title ? title : '', tr.channels ? CHANNELS[tr.channels] || `${tr.channels}ch` : '', codec]
@@ -827,6 +813,132 @@
         const match = subs.find((s) => s.language === want) || (want === 'any' ? subs[0] : null);
         if (match) selectSub(match.id, true);
     };
+
+    // ------------------------------------------------------------ file info
+    const INFO_ICONS = {
+        file: 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm4 18H6V4h7v5h5v11z',
+        video: 'M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm6 3v6l5-3-5-3z',
+        audio: 'M12 3v10.55A4 4 0 1014 17V7h4V3h-6z',
+        subs: 'M19 4H5a2 2 0 00-2 2v12a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zM5 12h8v2H5v-2zm14 6H5v-2h14v2zm0-4h-4v-2h4v2z',
+        image: 'M21 19V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z',
+        list: 'M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z',
+    };
+    const VIDEO_CODECS = { h264: 'H.264 (AVC)', hevc: 'H.265 (HEVC)', av1: 'AV1', vp9: 'VP9', vp8: 'VP8', mpeg4: 'MPEG-4', mpeg2video: 'MPEG-2' };
+    const PROFILES = {
+        h264: { 66: 'Baseline', 77: 'Main', 88: 'Extended', 100: 'High', 110: 'High 10', 122: 'High 4:2:2', 244: 'High 4:4:4' },
+        hevc: { 1: 'Main', 2: 'Main 10', 3: 'Main Still Picture', 4: 'Range Extensions' },
+    };
+    const kbps = (b) => (b > 0 ? (b >= 1e6 ? `${(b / 1e6).toFixed(2)} Mbps` : `${Math.round(b / 1000)} kbps`) : '');
+    const known = (v) => (v && !/^(unknown|unspecified|reserved|n\/a)$/i.test(v) ? v : '');
+    const containerOf = (name) => {
+        const n = known(name);
+        const ext = (/\.(\w{2,4})$/.exec(CFG.fileName || '')?.[1] || '').toLowerCase();
+        if (/matroska/.test(n)) return ext === 'webm' ? 'WebM' : 'Matroska (MKV)';
+        if (/mp4/.test(n)) return ext === 'mov' ? 'QuickTime (MOV)' : ext === 'm4a' ? 'MPEG-4 (M4A)' : 'MPEG-4 (MP4)';
+        return n.toUpperCase();
+    };
+    const profileOf = (tr) => {
+        const name = PROFILES[tr.codec]?.[tr.profile];
+        if (!name) return '';
+        const level = tr.level > 0 ? tr.level / (tr.codec === 'hevc' ? 30 : 10) : 0;
+        return level ? `${name} @ L${level.toFixed(1)}` : name;
+    };
+    const aspectOf = (w, h) => {
+        if (!w || !h) return '';
+        const near = [[16, 9], [4, 3], [1, 1], [9, 16], [3, 4], [21, 9]].find(([a, b]) => Math.abs(w / h - a / b) < 0.02);
+        return near ? near.join(':') : `${(w / h).toFixed(2)}:1`;
+    };
+    // One entry per topic; rows without a value are dropped, so nothing is guessed.
+    const infoSections = () => {
+        const p = engine();
+        let info = null;
+        try { info = p?.getMediaInfo?.() || null; } catch { /* native fallback */ }
+        const all = info?.tracks || [];
+        // A cover attached to an MKV comes through as a second, single-picture video track.
+        const firstVideo = all.find((x) => x.type === 'video' && !x.isAttachedPic);
+        const isPic = (x) => x.isAttachedPic
+            || (x.type === 'video' && x !== firstVideo && /^(mjpeg|png|bmp|gif|webp)$/.test(x.codec || ''));
+        const of = (type) => all.filter((x) => x.type === type && !isPic(x));
+        const nth = (name, i, n) => (n > 1 ? `${name} ${i + 1}` : name);
+        const out = [{ icon: 'file', title: t('infoFile'), rows: [
+            [t('fName'), CFG.fileName], [t('fSize'), $('metaSize')?.querySelector('span')?.textContent],
+            [t('fDuration'), duration ? fmt(duration) : ''], [t('fType'), CFG.mimeType],
+            [t('fFormat'), containerOf(info?.formatName)], [t('fBitrate'), kbps(info?.bitRate)],
+        ] }];
+        of('video').forEach((v, i, l) => out.push({ icon: 'video', title: nth(t('infoVideo'), i, l.length), rows: [
+            [t('fCodec'), VIDEO_CODECS[v.codec] || (v.codec || '').toUpperCase()], [t('fProfile'), profileOf(v)],
+            [t('fResolution'), v.width ? `${v.width}×${v.height}` : ''], [t('fAspect'), aspectOf(v.width, v.height)],
+            [t('fRate'), v.frameRate > 0 ? `${Number(v.frameRate.toFixed(3))} fps` : ''], [t('fBitrate'), kbps(v.bitRate)],
+            [t('fDepth'), v.pixelFormat ? `${/p(\d\d)[lb]e$/.exec(v.pixelFormat)?.[1] || 8} bit` : ''],
+            [t('fColor'), [known(v.pixelFormat), known(v.colorSpace), v.isHDR ? 'HDR' : 'SDR'].filter(Boolean).join(' · ')],
+            [t('fRotation'), v.rotation ? `${v.rotation}°` : ''], [t('fTitle'), titleOf(v)],
+        ] }));
+        of('audio').forEach((a, i, l) => out.push({ icon: 'audio', title: nth(t('audio'), i, l.length), rows: [
+            [t('language'), langName(a.language)], [t('fTitle'), titleOf(a)],
+            [t('fCodec'), CODEC_NAMES[a.codec] || (a.codec || '').toUpperCase()],
+            [t('fChannels'), a.channels ? CHANNELS[a.channels] || `${a.channels}` : ''],
+            [t('fSample'), a.sampleRate ? `${a.sampleRate / 1000} kHz` : ''], [t('fBitrate'), kbps(a.bitRate)],
+        ] }));
+        const subs = of('subtitle');
+        subs.forEach((s, i) => out.push({ icon: 'subs', title: nth(t('subtitles'), i, subs.length), rows: [
+            [t('language'), langName(s.language)], [t('fTitle'), titleOf(s)],
+            [t('fFormat'), CODEC_NAMES[s.codec] || (s.codec || '').toUpperCase()],
+            [t('fType'), s.subtitleType === 'image' ? t('subImage') : t('subText')],
+        ] }));
+        if (info && !subs.length) out.push({ icon: 'subs', title: t('subtitles'), rows: [['', t('noSubs')]] });
+        const pics = all.filter(isPic);
+        let art = null;
+        try { art = p?.getCoverArt?.() || null; } catch { /* none */ }
+        if (pics.length || art) out.push({ icon: 'image', title: t('infoCover'), art, rows: [
+            [t('fFormat'), (pics[0]?.codec || '').toUpperCase()],
+            [t('fResolution'), pics[0]?.width ? `${pics[0].width}×${pics[0].height}` : art ? `${art.width}×${art.height}` : ''],
+        ] });
+        const chapters = info?.chapters || [];
+        if (chapters.length) out.push({ icon: 'list', title: t('chapters'), rows: chapters.map((c) => [fmt(c.start), c.title || '—']) });
+        const tags = Object.entries(info?.metadata || {}).filter(([k, v]) => v && !/^(major_brand|minor_version|compatible_brands)$/i.test(k));
+        if (tags.length) out.push({ icon: 'list', title: t('infoTags'), rows: tags });
+        out.forEach((s) => { s.rows = s.rows.filter((r) => r[1]); });
+        return { loaded: !!info, list: out.filter((s) => s.rows.length || s.art) };
+    };
+    const node = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+    };
+    const renderInfo = () => {
+        const { loaded, list } = infoSections();
+        const blocks = list.map((s) => {
+            const q = node('blockquote', 'info-q');
+            const h = node('h4', '', s.title);
+            h.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24"><path d="${INFO_ICONS[s.icon]}"/></svg>`);
+            q.append(h);
+            if (s.art) {
+                const c = node('canvas', 'info-cover');
+                c.width = s.art.width; c.height = s.art.height;
+                try { c.getContext('2d').drawImage(s.art, 0, 0); q.append(c); } catch { /* released bitmap */ }
+            }
+            s.rows.forEach(([k, v]) => {
+                const row = node('div', 'info-row');
+                const val = node('b', '', String(v));
+                val.dir = 'auto';
+                if (k) row.append(node('span', '', k));
+                row.append(val);
+                q.append(row);
+            });
+            return q;
+        });
+        if (!loaded) blocks.push(node('p', 'info-wait', t('infoWait')));
+        $('infoBody').replaceChildren(...blocks);
+    };
+    const openInfo = () => { renderInfo(); openSheet('infoSheet'); $('infoBody').scrollTop = 0; };
+    $('infoBtn')?.addEventListener('click', openInfo);
+    $('infoOpt').addEventListener('click', openInfo);
+    $('infoCopy').addEventListener('click', async () => {
+        const text = infoSections().list.map((s) => [s.title, ...s.rows.map(([k, v]) => (k ? `${k}: ${v}` : v))].join('\n')).join('\n\n');
+        const ok = await copyText(text);
+        (isFs() ? toast : pageToast)(ok ? t('infoCopied') : t('copyFailed'));
+    });
 
     // ------------------------------------------------------------ subtitles
     // movi renders cues into its own overlay; it is hidden (::part) and mirrored
@@ -945,7 +1057,7 @@
     onEvt('seeked', () => setLoading(false));
     onEvt('canplay', () => setLoading(false));
     onEvt('loadeddata', () => { stage.classList.remove('no-frame'); setLoading(false); setResolution(); hookOverlay(); });
-    onEvt('loadedmetadata', () => { if (/[?&]autoplay=1/.test(location.search)) play(); setDuration(el.duration); setResolution(); renderTracks(); autoPickSub(); hookOverlay(); });
+    onEvt('loadedmetadata', () => { if (/[?&]autoplay=1/.test(location.search)) play(); setDuration(el.duration); setResolution(); renderTracks(); autoPickSub(); hookOverlay(); if (!$('infoSheet').hidden) renderInfo(); });
     onEvt('durationchange', () => setDuration(el.duration));
     onEvt('resize', setResolution);
     onEvt('statechange', (e) => {
@@ -996,6 +1108,6 @@
     window.addEventListener('movi-load-failed', showError);
     setTimeout(() => { if (!customElements.get('movi-player')) showError(); }, 15000);
 
-    langListeners.push(() => { renderTracks(); renderSettings(); });
+    langListeners.push(() => { renderTracks(); renderSettings(); if (!$('infoSheet').hidden) renderInfo(); });
     setState();
 })();

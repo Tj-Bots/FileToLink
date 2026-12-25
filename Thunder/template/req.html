@@ -247,7 +247,18 @@
                         </div>
                         {% endif %}
                         <div class="opts switches" id="switchOptions"></div>
+                        <button class="opt opt--link" id="infoOpt" type="button"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg><span class="opt-main opt-title" data-i18n="fileInfo">File Info</span></button>
                     </div>
+                </div>
+
+                <div class="sheet" id="infoSheet" hidden>
+                    <div class="grab"></div>
+                    <div class="sheet-head">
+                        <button class="ib sheet-x" data-i18n-aria="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+                        <h3 data-i18n="fileInfo">File Info</h3>
+                        <button class="ib" id="infoCopy" data-i18n-aria="copyInfo" aria-label="Copy info"><svg viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 00-2 2v14h2V3h12V1zm3 4H8a2 2 0 00-2 2v14a2 2 0 002 2h11a2 2 0 002-2V7a2 2 0 00-2-2zm0 16H8V7h11v14z"/></svg></button>
+                    </div>
+                    <div class="sheet-body" id="infoBody"></div>
                 </div>
 
                 <div class="toast" id="toast" role="status" hidden></div>
@@ -309,6 +320,12 @@
                 <button class="btn" id="openInBtn" type="button" aria-expanded="false">
                     <svg viewBox="0 0 24 24"><path d="M19 19H5V5h7V3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>
                     <span data-i18n="openIn">Open In</span>
+                </button>
+                {% endif %}
+                {% if is_video or is_audio %}
+                <button class="btn" id="infoBtn" type="button">
+                    <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+                    <span data-i18n="fileInfo">File Info</span>
                 </button>
                 {% endif %}
                 <button class="btn" id="shareBtn" type="button" hidden>
