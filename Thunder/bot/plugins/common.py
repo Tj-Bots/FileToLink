@@ -1,40 +1,63 @@
 """User commands: /start /help /about /dc /ping."""
 
-import asyncio
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from pyrogram import Client, filters
 from pyrogram.enums import ButtonStyle
-from pyrogram.errors import FloodWait, MessageNotModified
-from pyrogram.types import (InlineKeyboardButton, InlineKeyboardMarkup,
-                            Message, User)
+from pyrogram.errors import MessageNotModified
+from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, User
 
 from Thunder import __version__
 from Thunder.bot import StreamBot
-from Thunder.utils.bot_utils import (about_keyboard, build_welcome, gen_dc_txt,
-                                     get_user, help_keyboard, log_newusr,
-                                     reply_user_err)
 from Thunder.utils import user_links
 from Thunder.utils.bot_i18n import tr
+from Thunder.utils.bot_utils import (
+    about_keyboard,
+    build_welcome,
+    escape_markdown,
+    gen_dc_txt,
+    get_user,
+    help_keyboard,
+    log_newusr,
+    reply_user_err,
+)
 from Thunder.utils.database import db
 from Thunder.utils.decorators import check_banned
 from Thunder.utils.file_properties import get_fname, get_fsize, parse_fid
+from Thunder.utils.flood_wait import with_flood_retry
 from Thunder.utils.force_channel import force_channel_check, get_force_info
 from Thunder.utils.human_readable import humanbytes
 from Thunder.utils.logger import logger
 from Thunder.utils.messages import (
     MSG_BUTTON_CLOSE,
-    MSG_BUTTON_GET_HELP, MSG_BUTTON_JOIN_CHANNEL,
-    MSG_BUTTON_VIEW_PROFILE, MSG_DC_ANON_ERROR,
-    MSG_DC_FILE_ERROR, MSG_DC_FILE_INFO, MSG_DC_INVALID_USAGE, MSG_DC_UNKNOWN,
-    MSG_ERROR_USER_INFO, MSG_FILE_TYPE_ANIMATION, MSG_FILE_TYPE_AUDIO,
-    MSG_FILE_TYPE_DOCUMENT, MSG_FILE_TYPE_PHOTO, MSG_FILE_TYPE_STICKER,
-    MSG_FILE_TYPE_UNKNOWN, MSG_FILE_TYPE_VIDEO, MSG_FILE_TYPE_VIDEO_NOTE,
-    MSG_FILE_TYPE_VOICE, MSG_PING_RESPONSE, MSG_PING_START,
-    MSG_TOKEN_ACTIVATED, MSG_TOKEN_FAILED, MSG_TOKEN_INVALID
+    MSG_BUTTON_GET_HELP,
+    MSG_BUTTON_JOIN_CHANNEL,
+    MSG_BUTTON_VIEW_PROFILE,
+    MSG_DC_ANON_ERROR,
+    MSG_DC_FILE_ERROR,
+    MSG_DC_FILE_INFO,
+    MSG_DC_INVALID_USAGE,
+    MSG_DC_UNKNOWN,
+    MSG_ERROR_USER_INFO,
+    MSG_FILE_TYPE_ANIMATION,
+    MSG_FILE_TYPE_AUDIO,
+    MSG_FILE_TYPE_DOCUMENT,
+    MSG_FILE_TYPE_PHOTO,
+    MSG_FILE_TYPE_STICKER,
+    MSG_FILE_TYPE_UNKNOWN,
+    MSG_FILE_TYPE_VIDEO,
+    MSG_FILE_TYPE_VIDEO_NOTE,
+    MSG_FILE_TYPE_VOICE,
+    MSG_PING_RESPONSE,
+    MSG_PING_START,
+    MSG_TOKEN_ACTIVATED,
+    MSG_TOKEN_FAILED,
+    MSG_TOKEN_INVALID,
 )
+from Thunder.utils.tokens import _utcnow
 from Thunder.vars import Var
+
 
 @StreamBot.on_message(filters.command("start") & filters.private)
 async def start_command(bot: Client, msg: Message):
@@ -44,68 +67,49 @@ async def start_command(bot: Client, msg: Message):
     if user:
         await log_newusr(bot, user.id, user.first_name)
 
-    if len(msg.command) == 2:
-        payload = msg.command[1]
+    command = msg.command or []
+    if len(command) == 2:
+        payload = command[1]
 
         if payload == "start":
             pass
         else:
+            now = _utcnow()
+            exp = now + timedelta(hours=Var.TOKEN_TTL_HOURS)
+            if user is not None:
+                activated = await db.token_col.find_one_and_update(
+                    {
+                        "token": payload,
+                        "user_id": user.id,
+                        "activated": False,
+                        "expires_at": {"$gt": now},
+                    },
+                    {"$set": {"activated": True, "created_at": now, "expires_at": exp}},
+                )
+                if activated:
+                    hrs = round((exp - now).total_seconds() / 3600, 1)
+                    return await with_flood_retry(
+                        lambda: msg.reply_text(text=MSG_TOKEN_ACTIVATED.format(duration_hours=hrs)))
+
             token = await db.token_col.find_one({"token": payload})
             if token:
-                if token["user_id"] != user.id:
-                    try:
-                        return await msg.reply_text(text=MSG_TOKEN_FAILED.format(
-                            reason="This activation link is not for your account.",
-                            error_id=str(int(time.time()))[-8:]
-                        ), quote=True)
-                    except FloodWait as e:
-                        await asyncio.sleep(e.value)
-                        return await msg.reply_text(text=MSG_TOKEN_FAILED.format(
-                            reason="This activation link is not for your account.",
-                            error_id=str(int(time.time()))[-8:]
-                        ), quote=True)
-
+                if user is None or token.get("user_id") != user.id:
+                    return await with_flood_retry(lambda: msg.reply_text(text=MSG_TOKEN_FAILED.format(
+                        reason="This activation link is not for your account.",
+                    )))
                 if token.get("activated"):
-                    try:
-                        return await msg.reply_text(text=MSG_TOKEN_FAILED.format(
-                            reason="Token has already been activated.",
-                            error_id=str(int(time.time()))[-8:]
-                        ), quote=True)
-                    except FloodWait as e:
-                        await asyncio.sleep(e.value)
-                        return await msg.reply_text(text=MSG_TOKEN_FAILED.format(
-                            reason="Token has already been activated.",
-                            error_id=str(int(time.time()))[-8:]
-                        ), quote=True)
-
-                now = datetime.now(timezone.utc).replace(tzinfo=None)
-                exp = now + timedelta(hours=Var.TOKEN_TTL_HOURS)
-
-                await db.token_col.update_one(
-                    {"token": payload, "user_id": user.id},
-                    {"$set": {"activated": True, "created_at": now, "expires_at": exp}}
-                )
-
-                hrs = round((exp - now).total_seconds() / 3600, 1)
-                try:
-                    return await msg.reply_text(text=MSG_TOKEN_ACTIVATED.format(duration_hours=hrs), quote=True)
-                except FloodWait as e:
-                    await asyncio.sleep(e.value)
-                    return await msg.reply_text(text=MSG_TOKEN_ACTIVATED.format(duration_hours=hrs), quote=True)
-            else:
-                try:
-                    return await msg.reply_text(text=MSG_TOKEN_INVALID, quote=True)
-                except FloodWait as e:
-                    await asyncio.sleep(e.value)
-                    return await msg.reply_text(text=MSG_TOKEN_INVALID, quote=True)
+                    return await with_flood_retry(lambda: msg.reply_text(text=MSG_TOKEN_FAILED.format(
+                        reason="Token has already been activated.",
+                    )))
+                return await with_flood_retry(lambda: msg.reply_text(text=MSG_TOKEN_FAILED.format(
+                    reason="Token has expired.",
+                )))
+            return await with_flood_retry(lambda: msg.reply_text(text=MSG_TOKEN_INVALID))
 
     lang = await user_links.lang_for(user)
     txt, markup = await build_welcome(bot, user, lang)
-    try:
-        await msg.reply_text(text=txt, reply_markup=markup, quote=True)
-    except FloodWait as e:
-        await asyncio.sleep(e.value)
-        await msg.reply_text(text=txt, reply_markup=markup, quote=True)
+    await with_flood_retry(lambda: msg.reply_text(text=txt, reply_markup=markup, quote=True))
+
 
 @StreamBot.on_message(filters.command("help") & filters.private)
 async def help_command(bot: Client, msg: Message):
@@ -117,14 +121,11 @@ async def help_command(bot: Client, msg: Message):
     lang = await user_links.lang_for(msg.from_user)
     txt = tr(lang, "help", max=Var.MAX_BATCH_FILES)
     link, title = await get_force_info(bot)
-    force = ([InlineKeyboardButton(MSG_BUTTON_JOIN_CHANNEL.format(channel_title=title), url=link, style=ButtonStyle.SUCCESS)]
-             if link else None)
+    force = ([InlineKeyboardButton(MSG_BUTTON_JOIN_CHANNEL.format(channel_title=title), url=link,
+                                   style=ButtonStyle.SUCCESS)] if link else None)
     markup = help_keyboard(force, lang)
-    try:
-        await msg.reply_text(text=txt, reply_markup=markup, quote=True)
-    except FloodWait as e:
-        await asyncio.sleep(e.value)
-        await msg.reply_text(text=txt, reply_markup=markup, quote=True)
+    await with_flood_retry(lambda: msg.reply_text(text=txt, reply_markup=markup, quote=True))
+
 
 @StreamBot.on_message(filters.command("about") & filters.private)
 async def about_command(bot: Client, msg: Message):
@@ -134,13 +135,10 @@ async def about_command(bot: Client, msg: Message):
         await log_newusr(bot, msg.from_user.id, msg.from_user.first_name)
 
     lang = await user_links.lang_for(msg.from_user)
-    try:
-        await msg.reply_text(text=tr(lang, "about", version=__version__), reply_markup=about_keyboard(lang),
-                                  quote=True, disable_web_page_preview=True)
-    except FloodWait as e:
-        await asyncio.sleep(e.value)
-        await msg.reply_text(text=tr(lang, "about", version=__version__), reply_markup=about_keyboard(lang),
-                                  quote=True, disable_web_page_preview=True)
+    await with_flood_retry(lambda: msg.reply_text(
+        text=tr(lang, "about", version=__version__), reply_markup=about_keyboard(lang),
+        quote=True, disable_web_page_preview=True))
+
 
 async def send_user_dc(msg: Message, user: User):
     txt = await gen_dc_txt(user)
@@ -149,17 +147,13 @@ async def send_user_dc(msg: Message, user: User):
         [InlineKeyboardButton(MSG_BUTTON_VIEW_PROFILE, url=url, style=ButtonStyle.PRIMARY)],
         [InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel", style=ButtonStyle.DANGER)]
     ]
-    try:
-        await msg.reply_text(text=txt, reply_markup=InlineKeyboardMarkup(btns), quote=True)
-    except FloodWait as e:
-        await asyncio.sleep(e.value)
-        await msg.reply_text(text=txt, reply_markup=InlineKeyboardMarkup(btns), quote=True)
+    await with_flood_retry(lambda: msg.reply_text(text=txt, reply_markup=InlineKeyboardMarkup(btns), quote=True))
 
 async def send_file_dc(msg: Message, file_msg: Message):
     try:
         fname = get_fname(file_msg) or "Untitled File"
         fsize = humanbytes(get_fsize(file_msg))
-        
+
         type_map = {
             "document": MSG_FILE_TYPE_DOCUMENT,
             "photo": MSG_FILE_TYPE_PHOTO,
@@ -170,28 +164,24 @@ async def send_file_dc(msg: Message, file_msg: Message):
             "animation": MSG_FILE_TYPE_ANIMATION,
             "video_note": MSG_FILE_TYPE_VIDEO_NOTE
         }
-        
+
         file_type = next((attr for attr in type_map if getattr(file_msg, attr, None)), "unknown")
         type_display = type_map.get(file_type, MSG_FILE_TYPE_UNKNOWN)
-        
+
         dc_id = MSG_DC_UNKNOWN
         fid = parse_fid(file_msg)
         if fid:
             dc_id = fid.dc_id
-        
+
         txt = MSG_DC_FILE_INFO.format(
-            file_name=fname,
+            file_name=escape_markdown(fname, code=True),
             file_size=fsize,
             file_type=type_display,
             dc_id=dc_id
         )
-        
+
         btns = [[InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel", style=ButtonStyle.DANGER)]]
-        try:
-            await msg.reply_text(text=txt, reply_markup=InlineKeyboardMarkup(btns), quote=True)
-        except FloodWait as e:
-            await asyncio.sleep(e.value)
-            await msg.reply_text(text=txt, reply_markup=InlineKeyboardMarkup(btns), quote=True)
+        await with_flood_retry(lambda: msg.reply_text(text=txt, reply_markup=InlineKeyboardMarkup(btns), quote=True))
 
     except Exception as e:
         logger.error(f"File DC error: {e}", exc_info=True)
@@ -205,8 +195,8 @@ async def dc_command(bot: Client, msg: Message):
         return
     if not msg.from_user and not msg.reply_to_message:
         return await reply_user_err(msg, MSG_DC_ANON_ERROR)
-    
-    args = msg.text.strip().split(maxsplit=1)
+
+    args = (msg.text or "").strip().split(maxsplit=1)
     if len(args) > 1:
         user = await get_user(bot, args[1].strip())
         if user:
@@ -214,7 +204,7 @@ async def dc_command(bot: Client, msg: Message):
         else:
             await reply_user_err(msg, MSG_ERROR_USER_INFO)
         return
-    
+
     if msg.reply_to_message:
         ref = msg.reply_to_message
         if ref.media:
@@ -224,7 +214,7 @@ async def dc_command(bot: Client, msg: Message):
         else:
             await reply_user_err(msg, MSG_DC_INVALID_USAGE)
         return
-    
+
     if msg.from_user:
         await send_user_dc(msg, msg.from_user)
     else:
@@ -236,32 +226,21 @@ async def ping_command(bot: Client, msg: Message):
         return
     if not await force_channel_check(bot, msg):
         return
-    start = time.time()
-    try:
-        sent = await msg.reply_text(text=MSG_PING_START, quote=True)
-    except FloodWait as e:
-        await asyncio.sleep(e.value)
-        sent = await msg.reply_text(text=MSG_PING_START, quote=True)
-    end = time.time()
+    start = time.monotonic()
+    sent = await with_flood_retry(lambda: msg.reply_text(text=MSG_PING_START, quote=True))
+    end = time.monotonic()
     ms = (end - start) * 1000
-    
+
     btns = [
         [InlineKeyboardButton(MSG_BUTTON_GET_HELP, callback_data="help_command", style=ButtonStyle.PRIMARY),
          InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel", style=ButtonStyle.DANGER)]
     ]
-    
+
     try:
-        await sent.edit_text(
+        await with_flood_retry(lambda: sent.edit_text(
             MSG_PING_RESPONSE.format(time_taken_ms=ms),
             reply_markup=InlineKeyboardMarkup(btns),
             disable_web_page_preview=True
-        )
-    except FloodWait as e:
-        await asyncio.sleep(e.value)
-        await sent.edit_text(
-            MSG_PING_RESPONSE.format(time_taken_ms=ms),
-            reply_markup=InlineKeyboardMarkup(btns),
-            disable_web_page_preview=True
-        )
+        ))
     except MessageNotModified:
         pass

@@ -1,16 +1,31 @@
 """Renders the HTML player page from a stored file record."""
 
-import asyncio
 import hashlib
+import hmac
 import urllib.parse
 from pathlib import Path
 
 import minijinja
-from pyrogram.errors import FloodWait
+from pyrogram.errors import FloodPremiumWait, FloodWait, MessageIdInvalid
 
 from Thunder.bot import StreamBot
 from Thunder.server.exceptions import InvalidHash
-from Thunder.utils.file_properties import get_fname, get_fsize, get_mime_type, get_uniqid
+from Thunder.utils.bot_utils import (
+    build_fallback_tag,
+    build_media_paths,
+)
+from Thunder.utils.file_properties import (
+    fetch_message,
+    get_fname,
+    get_fsize,
+    get_media,
+    mime_from_media,
+    normalize_mime_type,
+)
+from Thunder.utils.flood_wait import (
+    Deadline,
+    with_flood_retry,
+)
 from Thunder.utils.human_readable import humanbytes
 from Thunder.utils.logger import logger
 from Thunder.vars import Var
@@ -20,7 +35,7 @@ REPO_URL = "https://github.com/Tj-Bots/FileToLink"
 # Served by the bot itself (/assets/logo.png), so it cannot go missing from a CDN.
 LOGO_PATH = "assets/logo.png"
 
-# Module-relative: the bot may be started from any working directory.
+# Module-relative: the bot may start from any working directory.
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "template"
 
 
@@ -38,7 +53,7 @@ def _asset_version() -> str:
 ASSET_VERSION = _asset_version()
 
 # movi-player demuxes the container itself, so these decide only which surface
-# to show, never whether playback is possible.
+# to show, never whether playback works.
 _VIDEO_EXTENSIONS = frozenset({
     "3g2", "3gp", "asf", "avi", "divx", "f4v", "flv", "m2ts", "m2v", "m4v",
     "mkv", "mov", "mp4", "mpeg", "mpg", "mts", "mxf", "ogv", "rm", "rmvb",
@@ -49,7 +64,7 @@ _AUDIO_EXTENSIONS = frozenset({
     "mp3", "ogg", "opus", "wav", "wma",
 })
 _IMAGE_EXTENSIONS = frozenset({
-    "avif", "bmp", "gif", "heic", "heif", "ico", "jpeg", "jpg", "png", "svg",
+    "avif", "bmp", "gif", "heic", "heif", "ico", "jpeg", "jpg", "png",
     "tif", "tiff", "webp",
 })
 
@@ -68,21 +83,24 @@ def _extension_of(file_name: str) -> str:
 
 
 def classify_media(file_name: str, mime_type: str) -> str:
-    """``video``, ``audio``, ``image`` or ``other`` for the given file.
-
-    The extension wins: Telegram labels a document upload
-    ``application/octet-stream`` even when it is an MKV.
-    """
+    """Classify by extension first; Telegram may label MKV as octet-stream."""
     extension = _extension_of(file_name)
     for kind, extensions in _MEDIA_KINDS:
         if extension in extensions:
             return kind
 
-    prefix = (mime_type or "").strip().lower().split("/", 1)[0]
+    media_type = normalize_mime_type(mime_type)
+    if (
+        any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in media_type)
+        or media_type.count("/") != 1
+        or media_type.endswith("+xml")
+    ):
+        return "other"
+    prefix = media_type.split("/", 1)[0]
     return prefix if prefix in {"video", "audio", "image"} else "other"
 
 
-# Unknown variables must raise: there is no contextual autoescaping to fall back on.
+# Unknown variables must raise: no contextual autoescaping to fall back on.
 template_env = minijinja.Environment(
     loader=minijinja.load_from_path([str(TEMPLATE_DIR)]),
     undefined_behavior="strict",
@@ -94,6 +112,7 @@ async def render_media_page(
     file_name: str,
     stream_url: str,
     *,
+    download_url: str | None = None,
     mime_type: str = "application/octet-stream",
     file_size: int = 0,
     album: dict | None = None,
@@ -103,18 +122,18 @@ async def render_media_page(
     ``album`` (title, url, index, total, prev_url, next_url) adds the album bar
     and lets the player move on to the next file when this one ends.
 
-    ``stream_url`` must be percent-encoded and carry ``?disposition=inline``; the
-    template escapes it (``|tojson`` in the config script, autoescape in markup).
+    Pass download_url explicitly when stream_url has no query; the template escapes both
+    (``|tojson`` in the config script, autoescape in markup).
     """
     normalized = (mime_type or "application/octet-stream").strip().lower()
-    download_url = stream_url.split("?", 1)[0]
+    resolved_download = download_url if download_url is not None else stream_url.split("?", 1)[0]
     kind = classify_media(file_name, normalized)
 
     return template_env.render_template(
         "req.html",
         file_name=file_name,
         stream_url=stream_url,
-        download_url=download_url,
+        download_url=resolved_download,
         mime_type=normalized,
         size_formatted=humanbytes(file_size) if file_size else "Unknown",
         is_video=kind == "video",
@@ -144,34 +163,43 @@ async def render_album_page(title: str, items: list, *, total_size: int, expires
     )
 
 
-async def render_page(message_id: int, secure_hash: str) -> str:
+async def render_fallback_page(message_id: int, tag: str) -> str:
     try:
-        try:
-            message = await StreamBot.get_messages(chat_id=int(Var.BIN_CHANNEL), message_ids=message_id)
-        except FloodWait as e:
-            await asyncio.sleep(e.value)
-            message = await StreamBot.get_messages(chat_id=int(Var.BIN_CHANNEL), message_ids=message_id)
+        deadline = Deadline(Var.OPERATION_SETUP_DEADLINE)
+        message = await with_flood_retry(
+            lambda: fetch_message(
+                StreamBot, int(Var.BIN_CHANNEL), message_id, deadline=deadline),
+            deadline=deadline,
+        )
 
-        if not message:
+        if not message or getattr(message, "empty", False):
             raise InvalidHash("Message not found")
 
-        file_unique_id = get_uniqid(message)
+        media = get_media(message)
+        file_unique_id = getattr(media, "file_unique_id", None) if media else None
+        if not file_unique_id or not hmac.compare_digest(
+            build_fallback_tag(message_id, file_unique_id), tag
+        ):
+            raise InvalidHash("Fallback token does not match file unique ID.")
+
+        mime_type = mime_from_media(media)
         file_name = get_fname(message)
-
-        if not file_unique_id or file_unique_id[:6] != secure_hash:
-            raise InvalidHash("File unique ID or secure hash mismatch during rendering.")
-
-        quoted_filename = urllib.parse.quote(file_name.replace('/', '_'), safe="")
-        src = urllib.parse.urljoin(Var.URL, f'{secure_hash}{message_id}/{quoted_filename}')
+        token = f"{message_id}-{tag}"
+        download_path, stream_path, _ = build_media_paths(token, file_name)
+        base_url = Var.URL.rstrip("/")
         return await render_media_page(
             file_name,
-            f"{src}?disposition=inline",
-            mime_type=get_mime_type(message),
+            f"{base_url}{stream_path}",
+            download_url=f"{base_url}{download_path}",
+            mime_type=mime_type,
             file_size=get_fsize(message),
         )
+    except (InvalidHash, FloodWait, FloodPremiumWait, TimeoutError, MessageIdInvalid):
+        # Expected outcomes: the route logs once and maps them to 404/503.
+        raise
     except Exception as e:
         logger.error(
-            f"Error in render_page for message_id {message_id} and hash {secure_hash}: {e}",
+            f"Error in render_fallback_page for message_id {message_id}: {e}",
             exc_info=True
         )
         raise

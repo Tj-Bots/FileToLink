@@ -4,20 +4,23 @@ Issues, validates and expires access tokens, and tracks the separate list of
 permanently authorized users.
 """
 
-import secrets
-from datetime import datetime, timedelta, timezone
-from typing import Optional, Dict, Any, List
 import asyncio
 import random
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
 import pyrogram.errors
+
 from Thunder.utils.database import db
-from Thunder.vars import Var
 from Thunder.utils.logger import logger
+from Thunder.utils.timeouts import DB_BULK_TIMEOUT_SECONDS, db_timeout
+from Thunder.vars import Var
 
 
 def _utcnow() -> datetime:
     """Naive UTC timestamp, matching the values already stored in MongoDB."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 async def check(user_id: int) -> bool:
     try:
@@ -29,11 +32,7 @@ async def check(user_id: int) -> bool:
             logger.debug("Owner access granted")
             return True
         current_time = _utcnow()
-        auth_result = await db.authorized_users_col.find_one(
-            {"user_id": user_id},
-            {"_id": 1}
-        )
-        if auth_result:
+        if await allowed(user_id):
             return True
         token_result = await db.token_col.find_one(
             {"user_id": user_id, "expires_at": {"$gt": current_time}, "activated": True},
@@ -81,10 +80,17 @@ async def generate(user_id: int) -> str:
             except Exception as e:
                 if attempt < max_retries - 1:
                     delay = base_delay * (2 ** attempt) + random.uniform(0, 0.1)
-                    logger.warning(f"Database error (attempt {attempt+1}/{max_retries}) while saving new token: {e}. Retrying in {delay:.2f} seconds.", exc_info=True)
+                    logger.warning(
+                        f"Database error (attempt {attempt + 1}/{max_retries}) "
+                        f"while saving new token: {e}. Retrying in {delay:.2f} seconds.",
+                        exc_info=True,
+                    )
                     await asyncio.sleep(delay)
                 else:
-                    logger.error(f"Failed to generate and save new token for user {user_id} after {max_retries} attempts: {e}", exc_info=True)
+                    logger.error(
+                        f"Failed to generate and save new token for user {user_id} after {max_retries} attempts: {e}",
+                        exc_info=True,
+                    )
                     raise
         return ""
     except Exception as e:
@@ -92,12 +98,11 @@ async def generate(user_id: int) -> str:
         raise
 
 async def allowed(user_id: int) -> bool:
+    """Shares the rate limiter's cache, which authorize/deauthorize invalidate."""
     try:
-        result = await db.authorized_users_col.find_one(
-            {"user_id": user_id},
-            {"_id": 1}
-        )
-        return bool(result)
+        from Thunder.utils.rate_limiter import rate_limiter
+
+        return await rate_limiter.lookup_authorized(user_id)
     except Exception as e:
         logger.error(f"Error in allowed for user {user_id}: {e}", exc_info=True)
         raise
@@ -109,11 +114,17 @@ async def authorize(user_id: int, authorized_by: int) -> bool:
             "authorized_by": authorized_by,
             "authorized_at": _utcnow()
         }
-        await db.authorized_users_col.update_one(
-            {"user_id": user_id},
-            {"$set": auth_data},
-            upsert=True
-        )
+        from Thunder.utils.rate_limiter import rate_limiter
+
+        try:
+            await db.authorized_users_col.update_one(
+                {"user_id": user_id},
+                {"$set": auth_data},
+                upsert=True
+            )
+        finally:
+            # A timed-out write may still have been applied.
+            rate_limiter.invalidate_auth_cache(user_id)
         return True
     except Exception as e:
         logger.error(f"Error in authorize for user {user_id}: {e}", exc_info=True)
@@ -121,49 +132,25 @@ async def authorize(user_id: int, authorized_by: int) -> bool:
 
 async def deauthorize(user_id: int) -> bool:
     try:
-        result = await db.authorized_users_col.delete_one({"user_id": user_id})
+        from Thunder.utils.rate_limiter import rate_limiter
+
+        try:
+            result = await db.authorized_users_col.delete_one({"user_id": user_id})
+        finally:
+            rate_limiter.invalidate_auth_cache(user_id)
         return result.deleted_count > 0
     except Exception as e:
         logger.error(f"Error in deauthorize for user {user_id}: {e}", exc_info=True)
         raise
 
-async def get_user(user_id: int) -> Optional[Dict[str, Any]]:
-    try:
-        return await db.token_col.find_one({"user_id": user_id})
-    except Exception as e:
-        logger.error(f"Error in get_user for user {user_id}: {e}", exc_info=True)
-        return None
-
-async def list_allowed() -> List[Dict[str, Any]]:
+async def list_allowed() -> list[dict[str, Any]]:
     try:
         cursor = db.authorized_users_col.find(
             {},
             {"user_id": 1, "authorized_by": 1, "authorized_at": 1}
         )
-        return await cursor.to_list(length=None)
+        with db_timeout(DB_BULK_TIMEOUT_SECONDS):
+            return await cursor.to_list(length=None)
     except Exception as e:
         logger.error(f"Error in list_allowed: {e}", exc_info=True)
         return []
-
-async def list_tokens() -> List[Dict[str, Any]]:
-    try:
-        current_time = _utcnow()
-        cursor = db.token_col.find(
-            {"expires_at": {"$gt": current_time}},
-            {"user_id": 1, "expires_at": 1, "created_at": 1, "activated": 1}
-        )
-        return await cursor.to_list(length=None)
-    except Exception as e:
-        logger.error(f"Error in list_tokens: {e}", exc_info=True)
-        return []
-
-async def cleanup_expired_tokens() -> int:
-    try:
-        current_time = _utcnow()
-        logger.debug("Cleaning up expired tokens")
-        result = await db.token_col.delete_many({"expires_at": {"$lte": current_time}})
-        logger.debug(f"Cleaned up {result.deleted_count} expired tokens")
-        return result.deleted_count
-    except Exception as e:
-        logger.error(f"Error in cleanup_expired_tokens: {e}", exc_info=True)
-        return 0

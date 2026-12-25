@@ -4,8 +4,7 @@ import sqlite3
 import subprocess
 import sys
 
-from update_helpers import (BASE_ENV, force_rmtree, make_sandbox, make_upstream,
-                            run_update)
+from update_helpers import BASE_ENV, force_rmtree, make_sandbox, make_upstream, run_update
 
 
 def _load_update():

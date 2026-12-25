@@ -4,11 +4,11 @@ import re
 from types import SimpleNamespace
 
 import pytest
+from test_user_links import FakeCollection
 
 from Thunder.server import stream_routes
 from Thunder.utils import albums, render_template, user_links
 from Thunder.utils.database import db
-from test_user_links import FakeCollection
 
 FILES = [
     {"public_hash": "h1", "file_name": "Episode.01.mkv", "file_size": 100, "mime_type": "video/x-matroska"},
@@ -78,12 +78,16 @@ async def test_an_album_is_one_listed_link_with_a_lifetime(fake_db):
     settings = await user_links.get_settings(7)
     doc = await user_links.create_album(7, "Season 1", items, settings)
 
-    assert user_links.is_album(doc) and doc["file_size"] == 420 and doc["ttl"] == "24h"
+    assert user_links.is_album(doc)
+    assert doc["file_size"] == 420
+    assert doc["ttl"] == "24h"
     assert doc["expires_at"] is not None
     listed, total = await user_links.list_links(7, 0, 10)
-    assert total == 1 and listed[0]["code"] == doc["code"]
+    assert total == 1
+    assert listed[0]["code"] == doc["code"]
     found, state = await user_links.resolve(doc["code"])
-    assert state == "ok" and len(found["items"]) == 3
+    assert state == "ok"
+    assert len(found["items"]) == 3
 
     assert await user_links.revoke(7, doc["code"])
     assert (await user_links.resolve(doc["code"]))[1] == "revoked"
@@ -94,13 +98,15 @@ async def test_an_expired_album_is_gone(fake_db, monkeypatch):
     later = user_links._now() + datetime.timedelta(days=2)
     monkeypatch.setattr(user_links, "_now", lambda: later)
     page, gone = await stream_routes._album_doc(doc["code"])
-    assert page is None and gone.status == 410
+    assert page is None
+    assert gone.status == 410
 
 
 async def test_an_album_code_is_not_a_single_file_link(fake_db):
     doc = await user_links.create_album(7, "t", [albums.item_from_record(FILES[0])], await user_links.get_settings(7))
     _, _, gone = await stream_routes._personal_file(doc["code"])
-    assert gone is not None and gone.status == 404
+    assert gone is not None
+    assert gone.status == 404
 
 
 def test_next_and_previous_skip_files_that_cannot_play():
@@ -124,9 +130,12 @@ async def test_a_bad_index_is_not_found(fake_db, monkeypatch):
     monkeypatch.setattr(stream_routes, "get_file_by_hash", by_hash)
     for index in (-1, 1, 99):
         *_, gone = await stream_routes._album_item(_request(doc["code"], index))
-        assert gone is not None and gone.status == 404
+        assert gone is not None
+        assert gone.status == 404
     album, index, record, gone = await stream_routes._album_item(_request(doc["code"], 0))
-    assert gone is None and index == 0 and record["public_hash"] == "h1"
+    assert gone is None
+    assert index == 0
+    assert record["public_hash"] == "h1"
 
 
 async def test_the_album_page_lists_every_file_and_escapes_names():
@@ -150,17 +159,21 @@ async def test_a_watch_page_inside_an_album_has_the_bar_and_the_next_url():
     page = await render_template.render_media_page(
         "a.mkv", "https://example.invalid/a/c/0/a.mkv?disposition=inline", mime_type="video/x-matroska", album=album)
 
-    assert 'class="album-bar"' in page and "1 / 3" in page
-    assert 'id="albumNext"' in page and "album-step--prev" not in page
+    assert 'class="album-bar"' in page
+    assert "1 / 3" in page
+    assert 'id="albumNext"' in page
+    assert "album-step--prev" not in page
     assert re.search(r'"nextUrl": "[^"]*b\.mkv"', page)
 
     plain = await render_template.render_media_page("a.mkv", "https://example.invalid/a.mkv",
                                                     mime_type="video/x-matroska")
-    assert "album-bar" not in plain and '"nextUrl": null' in plain
+    assert "album-bar" not in plain
+    assert '"nextUrl": null' in plain
 
 
 def test_done_and_cancel_live_on_the_reply_keyboard_not_on_the_message():
     text, markup = albums.status_view(albums.Session(1))
-    assert markup is None and "✅" in text
+    assert markup is None
+    assert "✅" in text
     labels = [b.text for row in albums.keyboard().keyboard for b in row]
     assert labels == [albums.DONE_TEXT, albums.CANCEL_TEXT]

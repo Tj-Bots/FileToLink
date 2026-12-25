@@ -8,7 +8,7 @@ choice of lifetime, and the owner can extend or delete it from "My links".
 
 import datetime
 import secrets
-from typing import Any, Dict, Optional
+from typing import Any
 
 from Thunder.utils import bot_i18n
 from Thunder.utils.bot_utils import _build_links, quote_media_name
@@ -17,23 +17,23 @@ from Thunder.utils.human_readable import humanbytes
 from Thunder.utils.logger import logger
 
 # Lifetime choices, in seconds (None = never expires). The key is what is stored.
-TTL_CHOICES: Dict[str, Optional[int]] = {
+TTL_CHOICES: dict[str, int | None] = {
     "24h": 24 * 3600,
     "7d": 7 * 24 * 3600,
     "30d": 30 * 24 * 3600,
     "forever": None,
 }
-DEFAULT_SETTINGS: Dict[str, Any] = {"link_ttl": "24h", "history": True, "lang": "auto"}
+DEFAULT_SETTINGS: dict[str, Any] = {"link_ttl": "24h", "history": True, "lang": "auto"}
 # How long an expired or deleted link is still listed before MongoDB removes it.
 KEEP_EXPIRED = datetime.timedelta(days=14)
 CODE_BYTES = 8  # 11 url-safe characters
 
 
 def _now() -> datetime.datetime:
-    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
 
 
-async def get_settings(user_id: int) -> Dict[str, Any]:
+async def get_settings(user_id: int) -> dict[str, Any]:
     try:
         doc = await db.settings_col.find_one({"user_id": user_id}) or {}
     except Exception as e:
@@ -54,16 +54,16 @@ async def set_setting(user_id: int, key: str, value: Any) -> None:
     await db.settings_col.update_one({"user_id": user_id}, {"$set": {key: value}}, upsert=True)
 
 
-def _expiry(ttl_key: str, start: datetime.datetime) -> Optional[datetime.datetime]:
+def _expiry(ttl_key: str, start: datetime.datetime) -> datetime.datetime | None:
     seconds = TTL_CHOICES.get(ttl_key)
     return start + datetime.timedelta(seconds=seconds) if seconds else None
 
 
-def _purge_at(expires_at: Optional[datetime.datetime]) -> Optional[datetime.datetime]:
+def _purge_at(expires_at: datetime.datetime | None) -> datetime.datetime | None:
     return expires_at + KEEP_EXPIRED if expires_at else None
 
 
-async def _insert(doc: Dict[str, Any]) -> Dict[str, Any]:
+async def _insert(doc: dict[str, Any]) -> dict[str, Any]:
     for _ in range(5):
         doc["code"] = secrets.token_urlsafe(CODE_BYTES)
         try:
@@ -75,8 +75,8 @@ async def _insert(doc: Dict[str, Any]) -> Dict[str, Any]:
     raise RuntimeError("could not allocate a link code")
 
 
-async def create_link(user_id: int, file_record: Dict[str, Any], settings: Dict[str, Any],
-                      listed: bool = True) -> Dict[str, Any]:
+async def create_link(user_id: int, file_record: dict[str, Any], settings: dict[str, Any],
+                      listed: bool = True) -> dict[str, Any]:
     now = _now()
     expires_at = _expiry(settings["link_ttl"], now)
     return await _insert({
@@ -92,7 +92,7 @@ async def create_link(user_id: int, file_record: Dict[str, Any], settings: Dict[
     })
 
 
-async def create_album(user_id: int, title: str, items: list, settings: Dict[str, Any]) -> Dict[str, Any]:
+async def create_album(user_id: int, title: str, items: list, settings: dict[str, Any]) -> dict[str, Any]:
     """One link for several files. Lives in the same collection as single links, so
     its lifetime, "My links" entry, extension and revocation all work the same."""
     now = _now()
@@ -112,7 +112,7 @@ async def create_album(user_id: int, title: str, items: list, settings: Dict[str
     })
 
 
-def is_album(doc: Optional[Dict[str, Any]]) -> bool:
+def is_album(doc: dict[str, Any] | None) -> bool:
     return bool(doc) and doc.get("kind") == "album"
 
 
@@ -122,15 +122,15 @@ def album_item_paths(code: str, index: int, name: str) -> tuple[str, str]:
     return f"/a/{code}/{index}/{safe}", f"/watch/a/{code}/{index}/{safe}"
 
 
-def link_paths(doc: Dict[str, Any]) -> tuple[str, str]:
+def link_paths(doc: dict[str, Any]) -> tuple[str, str]:
     if is_album(doc):
         return f"/a/{doc['code']}", f"/a/{doc['code']}"
     name = quote_media_name(doc["file_name"])
     return f"/l/{doc['code']}/{name}", f"/watch/l/{doc['code']}/{name}"
 
 
-async def personal_links(user_id: int, file_record: Dict[str, Any], shortener: bool,
-                         ttl: Optional[str] = None, listed: bool = True) -> Dict[str, Any]:
+async def personal_links(user_id: int, file_record: dict[str, Any], shortener: bool,
+                         ttl: str | None = None, listed: bool = True) -> dict[str, Any]:
     """Links for one user, honouring their settings. Shape matches gen_canonical_links.
 
     `ttl` overrides the user's own lifetime (a group or channel's setting), and
@@ -161,7 +161,7 @@ async def lang_for(user) -> str:
                                  getattr(user, "language_code", None))
 
 
-def link_state(doc: Optional[Dict[str, Any]]) -> str:
+def link_state(doc: dict[str, Any] | None) -> str:
     """'ok', 'expired', 'revoked' or 'missing'."""
     if not doc:
         return "missing"
@@ -173,7 +173,7 @@ def link_state(doc: Optional[Dict[str, Any]]) -> str:
     return "ok"
 
 
-async def resolve(code: str) -> tuple[Optional[Dict[str, Any]], str]:
+async def resolve(code: str) -> tuple[dict[str, Any] | None, str]:
     if not code or len(code) > 32 or not all(c.isalnum() or c in "-_" for c in code):
         return None, "missing"
     doc = await db.links_col.find_one({"code": code})
@@ -187,7 +187,7 @@ async def list_links(user_id: int, page: int, per_page: int) -> tuple[list, int]
     return [doc async for doc in cursor], total
 
 
-async def get_own(user_id: int, code: str) -> Optional[Dict[str, Any]]:
+async def get_own(user_id: int, code: str) -> dict[str, Any] | None:
     return await db.links_col.find_one({"code": code, "user_id": user_id})
 
 
@@ -200,7 +200,7 @@ async def revoke(user_id: int, code: str) -> bool:
     return result.modified_count > 0
 
 
-async def extend(user_id: int, code: str, ttl_key: str) -> Optional[Dict[str, Any]]:
+async def extend(user_id: int, code: str, ttl_key: str) -> dict[str, Any] | None:
     """Restart the link's lifetime from now with the given choice."""
     if ttl_key not in TTL_CHOICES:
         return None

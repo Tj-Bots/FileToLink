@@ -12,8 +12,7 @@ import math
 from pyrogram import Client, filters
 from pyrogram.enums import ButtonStyle, ChatMemberStatus
 from pyrogram.errors import FloodWait, MessageNotModified
-from pyrogram.types import (CallbackQuery, InlineKeyboardButton,
-                            InlineKeyboardMarkup, Message)
+from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from Thunder.bot import StreamBot
 from Thunder.utils import chat_settings, user_links
@@ -56,7 +55,7 @@ async def _answer(cq: CallbackQuery, text: str = "", alert: bool = False):
 
 
 def _now() -> datetime.datetime:
-    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
 
 
 def _tick(label: str, on: bool) -> str:
@@ -318,8 +317,8 @@ async def _detail_view(lang: str, doc: dict, page: int):
     """The same card as the message a new link arrives in, plus extend / revoke."""
     live = user_links.link_state(doc) == "ok"
     album = user_links.is_album(doc)
-    common = dict(size=humanbytes(doc.get("file_size") or 0), status=_status(lang, doc),
-                  created=doc["created_at"].strftime("%d.%m.%Y"))
+    common = {"size": humanbytes(doc.get("file_size") or 0), "status": _status(lang, doc),
+              "created": doc["created_at"].strftime("%d.%m.%Y")}
     if album:
         text = tr(lang, "detail_album", name=_safe(doc["file_name"]), n=len(doc.get("items") or []), **common)
     else:

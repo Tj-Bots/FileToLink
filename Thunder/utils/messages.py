@@ -1,7 +1,6 @@
-"""Every user-facing string, grouped by where it appears.
+"""User-facing strings, grouped by where they appear.
 
-Kept in one module so wording and formatting can be changed without touching
-the handlers that send them.
+Kept in one module so wording and formatting can change without touching handlers.
 """
 
 # ERROR MESSAGES
@@ -12,15 +11,22 @@ MSG_ERROR_USER_INFO = "❗ **User Not Found:** Couldn't find user. Please check 
 
 # User Input & Validation Errors
 MSG_INVALID_USER_ID = "❌ **Invalid User ID:** Please provide a numeric user ID."
-MSG_ERROR_START_BOT = "⚠️ You need to start the bot in private first to use this command.\n👉 [Click here]({invite_link}) to start a private chat."
+MSG_ERROR_START_BOT = (
+    "⚠️ You need to start the bot in private first to use this command.\n"
+    "👉 [Click here]({invite_link}) to start a private chat."
+)
 MSG_ERROR_REPLY_FILE = "⚠️ Please use the /link command in reply to a file."
+MSG_ERROR_ANONYMOUS_LINK = "⚠️ I can't identify anonymous senders. Please use /link from your personal account."
 MSG_ERROR_NO_FILE = "⚠️ The message you're replying to does not contain any file."
 MSG_ERROR_INVALID_NUMBER = "⚠️ **Invalid number specified.**"
 MSG_ERROR_NUMBER_RANGE = "⚠️ **Please specify a number between 1 and {max_files}.**"
 MSG_ERROR_DM_FAILED = "⚠️ I couldn't send you a Direct Message. Please start the bot first."
 
 # File & Media Errors
-MSG_ERROR_PROCESSING_MEDIA = "⚠️ **Oops!** Something went wrong while processing your media. Please try again. If the issue persists, contact support."
+MSG_ERROR_PROCESSING_MEDIA = (
+    "⚠️ **Oops!** Something went wrong while processing your media. "
+    "Please try again. If the issue persists, contact support."
+)
 
 # Admin Action Errors (Ban, Auth, etc.)
 MSG_AUTHORIZE_FAILED = (
@@ -36,13 +42,16 @@ MSG_TOKEN_FAILED = (
     "> ❗ Reason: {reason}\n\n"
     "🔑 Please check your token or contact support."
 )
-MSG_SHELL_ERROR = """**❌ Shell Command Error ❌**
+MSG_SHELL_ERROR = """<b>❌ Shell Command Error ❌</b>
 <pre>{error}</pre>"""
 
 # System & Bot Errors
 MSG_ERROR_NOT_ADMIN = "⚠️ **Admin Required:** I need admin privileges to work here."
 MSG_DC_INVALID_USAGE = "🤔 **Invalid Usage:** Please reply to a user's message or a media file to get DC info."
-MSG_DC_ANON_ERROR = "😥 **Cannot Get Your DC Info:** Unable to identify you. This command might not work for anonymous users."
+MSG_DC_ANON_ERROR = (
+    "😥 **Cannot Get Your DC Info:** Unable to identify you. "
+    "This command might not work for anonymous users."
+)
 MSG_DC_FILE_ERROR = "⚙️ **Error Getting File DC Info:** Could not fetch details. File might be inaccessible."
 MSG_STATUS_ERROR = "❌ **Status Error:** Could not retrieve system status."
 MSG_DB_ERROR = "❌ **Database Error:** Could not retrieve user count."
@@ -101,8 +110,7 @@ MSG_SHELL_USAGE = (
     "/shell ls -l"
 )
 MSG_SHELL_EXECUTING = "Executing Command... ⚙️\n<pre>{command}</pre>"
-MSG_SHELL_OUTPUT = """**Shell Command Output:**
-<pre>{output}</pre>"""
+MSG_SHELL_OUTPUT = "<b>Shell Command Output:</b>\n<pre>{command}</pre>"
 MSG_SHELL_OUTPUT_STDOUT = "<b>[stdout]:</b>\n<pre>{output}</pre>"
 MSG_SHELL_OUTPUT_STDERR = "<b>[stderr]:</b>\n<pre>{error}</pre>"
 MSG_SHELL_NO_OUTPUT = "✅ <b>Command Executed:</b> No output."
@@ -128,7 +136,7 @@ MSG_ADMIN_HELP = (
 
 MSG_WORKLOAD_ITEM = "   {bot_name}: {load}\n"
 MSG_ADMIN_RESTART_DONE = "✅ **Restart Successful!**"
-MSG_RESTARTING = "♻️ **Updating and Restarting Bot...**\n\n> ⏳ Please wait a moment."
+MSG_RESTARTING = "Restarting the bot...\n\nPlease wait."
 MSG_LOG_FILE_CAPTION = "📄 **System Logs**"
 
 MSG_LOG_FILE_EMPTY = "ℹ️ **Log File Empty:** No data found in the log file."
@@ -215,14 +223,13 @@ MSG_NEW_FILE_REQUEST = (
 
 # Batch Processing
 MSG_PROCESSING_BATCH = "♻️ **Processing Batch {batch_number}/{total_batches}** ({file_count} files)"
-MSG_PROCESSING_STATUS = "📊 **Processing Files:** {processed}/{total} complete, {failed} failed"
 MSG_BATCH_LINKS_READY = "🔗 Here are your {count} download links:"
-MSG_DM_BATCH_PREFIX = "📬 **Batch Links from {chat_title}**\n"
+MSG_DM_BATCH_PREFIX = "📬 <b>Batch Links from {chat_title}</b>\n"
 MSG_PROCESSING_RESULT = "✅ **Process Complete:** {processed}/{total} files processed successfully, {failed} failed"
 
 # BROADCAST MESSAGES
 
-MSG_BROADCAST_START = "📣 **Starting Broadcast...**\n\n> ⏳ Please wait for completion."
+MSG_BROADCAST_START = "📢 **Starting Broadcast...**\n\n> ⏳ Please wait for completion."
 MSG_BROADCAST_COMPLETE = (
     "📢 **Broadcast Completed Successfully!** 📢\n\n"
     "⏱️ **Duration:** `{elapsed_time}`\n"
@@ -234,7 +241,7 @@ MSG_BROADCAST_COMPLETE = (
 MSG_BROADCAST_CANCEL = "🛑 **Cancelling Broadcast:** `{broadcast_id}`\n\n> ⏳ Stopping operations..."
 MSG_INVALID_BROADCAST_CMD = "Please reply to the message you want to broadcast."
 MSG_BROADCAST_USAGE = (
-    "📣 **Broadcast Command Usage:**\n\n"
+    "📢 **Broadcast Command Usage:**\n\n"
     "`/broadcast` - Broadcast to all users\n"
     "`/broadcast authorized` - Broadcast to authorized users only\n"
     "`/broadcast regular` - Broadcast to regular (non-authorized) users only\n"
@@ -246,7 +253,10 @@ MSG_BROADCAST_USAGE = (
 
 MSG_ERROR_UNAUTHORIZED = "You are not authorized to view this information."
 MSG_ERROR_BROADCAST_RESTART = "Please use the /broadcast command to start a new broadcast."
-MSG_ERROR_BROADCAST_INSTRUCTION = "To start a new broadcast, use the /broadcast command and reply to the message you want to broadcast."
+MSG_ERROR_BROADCAST_INSTRUCTION = (
+    "To start a new broadcast, use the /broadcast command "
+    "and reply to the message you want to broadcast."
+)
 MSG_ERROR_CALLBACK_UNSUPPORTED = "This button is not active or no longer supported."
 
 # RATE LIMITING MESSAGES
@@ -259,8 +269,8 @@ MSG_RATE_LIMIT_QUEUE_PRIORITY = (
 
 MSG_RATE_LIMIT_QUEUE_REGULAR = (
     "⏳ **Rate Limit Reached!**\n\n"
-    "> ⌛ **Estimated Wait:** `~{wait_estimate} minute{s1}`\n"
-    "> 📊 **Limit:** `{max_requests} files per {time_window} minute{s2}`\n"
+    "> ⌛ **Estimated Wait:** `~{wait_estimate} minute{s}`\n"
+    "> 📊 **Limit:** `{max_requests} file{s1} per {time_window} minute{s2}`\n"
     "> 🔄 **Status:** In Queue"
 )
 
@@ -268,6 +278,12 @@ MSG_RATE_LIMIT_QUEUE_FULL = (
     "⚠️ **Service Busy!** The processing queue is currently full.\n\n"
     "> 🕒 **Please try again in:** `~{wait_estimate} minute{s}`\n"
     "> 💡 **Tip:** Try again later when system load decreases"
+)
+
+MSG_RATE_LIMIT_USER_QUEUE_FULL = (
+    "⚠️ **Queue Limit Reached!** This request was not queued.\n\n"
+    "> 📊 **Limit:** `{limit} queued request{s1} per user`\n"
+    "> 💡 **Tip:** Send it again after one of your requests finishes"
 )
 
 
@@ -292,6 +308,154 @@ MSG_SYSTEM_STATUS = (
     "📜 **Workload Distribution:**\n\n"
     "{workload_items}\n"
     "> ♻️ **Version:** `{version}`"
+)
+
+MSG_DOCTOR_RUNNING = "🩺 Running configuration checks..."
+MSG_DOCTOR_FAILED = "🩺 The configuration check could not run. See the log."
+
+MSG_SYSTEM_STATS = (
+    "📊 **System Statistics**\n\n"
+    "> System Uptime: {sys_uptime}\n"
+    "> Bot Uptime: {bot_uptime}\n\n"
+    "⚙️ **Performance:**\n"
+    "> CPU: {cpu_percent}%\n"
+    "> CPU Core: {cpu_cores}\n"
+    "> Frequency: {cpu_freq} GHz\n\n"
+    "💾 **RAM**\n"
+    "> Total: {ram_total}\n"
+    "> Used: {ram_used}\n"
+    "> Free: {ram_free}\n\n"
+    "💽 **Storage:**\n"
+    "> Disk: `{disk_percent}%`\n"
+    "> Total: `{total}`\n"
+    "> Used: `{used}`\n"
+    "> Free: `{free}`\n\n"
+    "📶 **Network:**\n"
+    "> 🔺 Upload: `{upload}`\n"
+    "> 🔻 Download: `{download}`\n"
+)
+
+MSG_DB_STATS = "📊 **Database Statistics**\n\n> 👥 **Total Users:** `{total_users}`"
+
+
+# Startup and /doctor report text.
+
+# Primary token
+MSG_PREFLIGHT_TOKEN_REJECTED = (
+    "✖ {key}: Telegram rejected this token. Get a new one from @BotFather."
+)
+MSG_PREFLIGHT_TOKEN_THROTTLED = (
+    "⚠ BOT_TOKEN: {reason}. Wait before restarting if this repeats."
+)
+MSG_PREFLIGHT_API_REJECTED = (
+    "✖ API_ID/API_HASH rejected. Check both at my.telegram.org/apps; use the same app."
+)
+
+# Storage channel
+MSG_PREFLIGHT_CHANNEL_NOT_MEMBER = (
+    "✖ BIN_CHANNEL {channel_id}: not a member. Add the bot as an administrator."
+)
+MSG_PREFLIGHT_CHANNEL_NO_MEMBER_LIST = (
+    "✖ BIN_CHANNEL {channel_id}: cannot see members. Add the bot as an administrator."
+)
+MSG_PREFLIGHT_CHANNEL_INACCESSIBLE = (
+    "✖ BIN_CHANNEL {channel_id}: inaccessible. Check the ID and add the bot."
+)
+MSG_PREFLIGHT_CHANNEL_NOT_FOUND = (
+    "✖ BIN_CHANNEL {channel_id}: no such channel. Check the -100 ID."
+)
+MSG_PREFLIGHT_CHANNEL_BANNED = (
+    "✖ BIN_CHANNEL {channel_id}: bot banned. Remove the ban or change the ID."
+)
+MSG_PREFLIGHT_CHANNEL_CANNOT_POST = (
+    "✖ BIN_CHANNEL {channel_id}: not an administrator. Make it an admin with \"Post messages\" enabled."
+)
+MSG_PREFLIGHT_CHANNEL_POST_DISABLED = (
+    "✖ BIN_CHANNEL {channel_id}: \"Post messages\" is off. Enable it for the bot."
+)
+MSG_PREFLIGHT_CHANNEL_UNREADABLE = (
+    "✖ BIN_CHANNEL {channel_id}: cannot read messages; links would return 404. Make the bot an administrator."
+)
+MSG_PREFLIGHT_CHANNEL_DELETE_DISABLED = (
+    "⚠ BIN_CHANNEL {channel_id}: \"Delete messages\" is off; replaced files cannot be removed."
+)
+
+# Owner
+MSG_PREFLIGHT_OWNER_UNSET = (
+    "⚠ OWNER_ID is unset; owner commands are unavailable. Get the ID from @userinfobot."
+)
+MSG_PREFLIGHT_OWNER_UNRESOLVED = (
+    "⚠ OWNER_ID {owner_id}: unresolved until they message the bot once. Verify it with @userinfobot."
+)
+
+# Force channel (optional)
+MSG_PREFLIGHT_FORCE_INACCESSIBLE = (
+    "⚠ FORCE_CHANNEL_ID {channel_id}: inaccessible. Users cannot read the required channel."
+)
+MSG_PREFLIGHT_FORCE_NOT_MEMBER = (
+    "⚠ FORCE_CHANNEL_ID {channel_id}: bot not a member. Add it to the channel."
+)
+
+MSG_PREFLIGHT_CHECK_CRASHED = "⚠ A configuration check failed. See the log."
+
+# Secondary clients
+MSG_SECONDARY_CLIENT_START_FAILED = (
+    "⚠ {key}: could not be started ({reason}).\n"
+    "  See the log for the traceback. Unset {key} in the environment, CONFIG_ENV_B64, config.env, or CONFIG_FILE."
+)
+MSG_PREFLIGHT_SECONDARY_THROTTLED = (
+    "⚠ {key}: {reason}. Wait before restarting; unset {key} in the environment, "
+    "CONFIG_ENV_B64, config.env, or CONFIG_FILE if this repeats."
+)
+MSG_PREFLIGHT_SECONDARY_START_FAILED = (
+    "⚠ {key}: could not start ({reason}). Unset {key} in the environment, CONFIG_ENV_B64, config.env, or CONFIG_FILE."
+)
+MSG_PREFLIGHT_SECONDARY_WRONG_BOT = (
+    "✖ {key}: wrong bot. Token ID {expected_bot_id}; Telegram returned {actual_id}. Use the token from @BotFather."
+)
+MSG_PREFLIGHT_SECONDARY_NOT_IN_CHANNEL = (
+    "✖ {key} {name}: not in BIN_CHANNEL {channel_id}. "
+    "Add it as an administrator or unset {key} in the environment, CONFIG_ENV_B64, config.env, or CONFIG_FILE."
+)
+MSG_PREFLIGHT_SECONDARY_CHANNEL_DENIED = (
+    "✖ {key} {name}: cannot access BIN_CHANNEL {channel_id}. Add it as an administrator or unset {key}."
+)
+MSG_PREFLIGHT_SECONDARY_NOT_ADMIN = (
+    "✖ {key} {name}: not an administrator in BIN_CHANNEL. Add it or unset {key}."
+)
+MSG_PREFLIGHT_SECONDARY_POST_DISABLED = (
+    "✖ {key} {name}: \"Post messages\" is off. Enable it or unset {key}."
+)
+MSG_PREFLIGHT_SECONDARY_UNREADABLE = (
+    "✖ {key} {name}: cannot read BIN_CHANNEL; its links would return 404."
+)
+
+# Database
+MSG_PREFLIGHT_DB_TIMEOUT = "⚠ DATABASE_URL: {reason}. Check the host and credentials."
+MSG_PREFLIGHT_DB_LOGIN_REJECTED = (
+    "✖ DATABASE_URL: {reason}. Check credentials; escape @ : / % as %40 %3A %2F %25."
+)
+MSG_PREFLIGHT_DB_MALFORMED_URL = "✖ DATABASE_URL: {reason}. Use mongodb:// or mongodb+srv://."
+MSG_PREFLIGHT_DB_READ_ONLY = "✖ DATABASE_URL: connected but cannot write. Grant read/write access."
+
+# Optional features
+MSG_PREFLIGHT_SHORTENER_MISSING_CREDS = (
+    "⚠ URL shortening is on but URL_SHORTENER_SITE or URL_SHORTENER_API_KEY is empty."
+)
+MSG_PREFLIGHT_SHORTENER_UNCHANGED = (
+    "⚠ URL_SHORTENER_SITE returned the link unchanged. Check URL_SHORTENER_API_KEY."
+)
+
+# Public URL
+MSG_PREFLIGHT_URL_BAD_STATUS = "⚠ {url}/status returned {status}. Check FQDN, PORT, and the proxy."
+MSG_PREFLIGHT_URL_NON_JSON = (
+    "⚠ {url}/status returned non-JSON. Check FQDN and the proxy."
+)
+MSG_PREFLIGHT_URL_UNREACHABLE = (
+    "⚠ {url}/status could not be reached ({reason}). Check FQDN, PORT, and the proxy."
+)
+MSG_PREFLIGHT_URL_FOREIGN_REPLY = (
+    "⚠ {url}/status is not this bot. Another service is probably bound there; check FQDN and the proxy."
 )
 
 # Speedtest Messages
@@ -319,27 +483,3 @@ MSG_SPEEDTEST_RESULT = (
     "> **ISP Rating:** `{client_isprating}`\n"
     "> **Country:** `{client_country}`"
 )
-MSG_SYSTEM_STATS = (
-    "📊 **System Statistics**\n\n"
-    "> System Uptime: {sys_uptime}\n"
-    "> Bot Uptime: {bot_uptime}\n\n"
-    "⚙️ **Performance:**\n"
-    "> CPU: {cpu_percent}%\n"
-    "> CPU Core: {cpu_cores}\n"
-    "> Frequency: {cpu_freq} GHz\n\n"
-    "💾 **RAM**\n"
-    "> Total: {ram_total}\n"
-    "> Used: {ram_used}\n"
-    "> Free: {ram_free}\n\n"
-    "💽 **Storage:**\n"
-    "> Disk: `{disk_percent}%`\n"
-    "> Total: `{total}`\n"
-    "> Used: `{used}`\n"
-    "> Free: `{free}`\n\n"
-    "📶 **Network:**\n"
-    "> 🔺 Upload: `{upload}`\n"
-    "> 🔻 Download: `{download}`\n"
-)
-
-MSG_DB_STATS = "📊 **Database Statistics**\n\n> 👥 **Total Users:** `{total_users}`"
-

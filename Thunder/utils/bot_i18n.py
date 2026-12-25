@@ -8,7 +8,7 @@ languages come back.
 """
 
 import re
-from typing import Any, Optional
+from typing import Any
 
 _SMALL = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ᴀʙᴄᴅᴇғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ")
 # Pieces that must survive untouched: placeholders, code, commands, handles, URLs, markup links.
@@ -183,11 +183,11 @@ _PLAIN = {"album_empty", "album_full", "album_gone", "saved", "extended", "delet
 T: dict[str, dict[str, str]] = {"en": {k: (v if k in _PLAIN else sc(v)) for k, v in _EN.items()}}
 
 
-def detect(language_code: Optional[str]) -> str:
+def detect(language_code: str | None) -> str:
     return "en"
 
 
-def resolve_lang(setting: Optional[str], language_code: Optional[str]) -> str:
+def resolve_lang(setting: str | None, language_code: str | None) -> str:
     return "en"
 
 

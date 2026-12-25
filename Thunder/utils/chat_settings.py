@@ -10,7 +10,7 @@ Telegram, every time the list is opened and every time a value is changed.
 import asyncio
 import datetime
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pyrogram.enums import ChatMemberStatus, ChatType
 from pyrogram.errors import FloodWait
@@ -26,11 +26,11 @@ CONCURRENCY = 8
 _REMEMBER_EVERY = 3600    # seconds between database writes for the same chat
 _BOT_ADMIN_FOR = 120      # seconds a "the bot is an admin there" answer is reused
 
-_seen: Dict[int, float] = {}
-_bot_admin: Dict[int, tuple] = {}
+_seen: dict[int, float] = {}
+_bot_admin: dict[int, tuple] = {}
 
 
-def kind_of(chat_type) -> Optional[str]:
+def kind_of(chat_type) -> str | None:
     if chat_type in (ChatType.GROUP, ChatType.SUPERGROUP):
         return "group"
     if chat_type == ChatType.CHANNEL:
@@ -39,7 +39,7 @@ def kind_of(chat_type) -> Optional[str]:
 
 
 def _now() -> datetime.datetime:
-    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
 
 
 async def remember_chat(chat, force: bool = False) -> None:
@@ -72,7 +72,7 @@ async def forget_chat(chat_id: int) -> None:
         logger.warning(f"Could not forget chat {chat_id}: {e}")
 
 
-async def get_chat(chat_id: int) -> Optional[Dict[str, Any]]:
+async def get_chat(chat_id: int) -> dict[str, Any] | None:
     try:
         return await db.chats_col.find_one({"chat_id": chat_id})
     except Exception as e:
@@ -80,14 +80,14 @@ async def get_chat(chat_id: int) -> Optional[Dict[str, Any]]:
         return None
 
 
-async def chat_ttl(chat_id: int) -> Optional[str]:
+async def chat_ttl(chat_id: int) -> str | None:
     """The chat's own link lifetime, or None when nobody set one."""
     doc = await get_chat(chat_id)
     ttl = (doc or {}).get("link_ttl")
     return ttl if ttl in TTL_CHOICES else None
 
 
-async def set_chat_ttl(chat_id: int, ttl: Optional[str], owner_id: int) -> bool:
+async def set_chat_ttl(chat_id: int, ttl: str | None, owner_id: int) -> bool:
     if ttl is not None and ttl not in TTL_CHOICES:
         return False
     result = await db.chats_col.update_one(
@@ -122,7 +122,7 @@ async def both_admins(client, chat_id: int, user_id: int) -> bool:
     return await bot_is_admin(client, chat_id) and await _is_admin_of(client, chat_id, user_id)
 
 
-async def administered(client, user_id: int, kind: str) -> List[Dict[str, Any]]:
+async def administered(client, user_id: int, kind: str) -> list[dict[str, Any]]:
     """Chats of this kind where the bot and the user are both administrators."""
     if kind not in KINDS:
         return []

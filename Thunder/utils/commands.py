@@ -13,6 +13,7 @@ from pyrogram.types import (
 )
 
 from Thunder.bot import StreamBot
+from Thunder.utils.flood_wait import with_flood_retry
 from Thunder.utils.logger import logger
 from Thunder.vars import Var
 
@@ -41,6 +42,7 @@ ADMIN_COMMANDS = {
     "unban": "Unban a user",
     "log": "Send bot logs",
     "restart": "Update and restart the bot",
+    "doctor": "Re-check the configuration without restarting",
     "shell": "Execute a shell command",
     "speedtest": "Run network speed test",
     "users": "Show the total number of users",
@@ -60,15 +62,21 @@ def get_commands():
     return _build(merged)
 
 
-async def set_commands():
+async def set_commands() -> bool:
+    """True only when Telegram accepted every command list."""
     if not Var.SET_COMMANDS:
-        return
+        return False
     try:
-        await StreamBot.set_bot_commands(_build(USER_COMMANDS), scope=BotCommandScopeDefault())
-        await StreamBot.set_bot_commands(_build(USER_COMMANDS), scope=BotCommandScopeAllPrivateChats())
-        await StreamBot.set_bot_commands(_build(GROUP_COMMANDS), scope=BotCommandScopeAllGroupChats())
+        await with_flood_retry(lambda: StreamBot.set_bot_commands(_build(USER_COMMANDS), scope=BotCommandScopeDefault()))
+        await with_flood_retry(
+            lambda: StreamBot.set_bot_commands(_build(USER_COMMANDS), scope=BotCommandScopeAllPrivateChats()))
+        await with_flood_retry(
+            lambda: StreamBot.set_bot_commands(_build(GROUP_COMMANDS), scope=BotCommandScopeAllGroupChats()))
         if Var.OWNER_ID:
             owner = {**USER_COMMANDS, **ADMIN_COMMANDS}
-            await StreamBot.set_bot_commands(_build(owner), scope=BotCommandScopeChat(chat_id=Var.OWNER_ID))
+            await with_flood_retry(
+                lambda: StreamBot.set_bot_commands(_build(owner), scope=BotCommandScopeChat(chat_id=Var.OWNER_ID)))
+        return True
     except Exception as e:
         logger.error(f"Failed to set bot commands: {e}", exc_info=True)
+        return False

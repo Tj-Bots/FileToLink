@@ -7,6 +7,8 @@ which has no default web process.
 """
 from pathlib import Path
 
+import yaml
+
 REPO = Path(__file__).resolve().parent.parent
 
 
@@ -17,6 +19,11 @@ def test_procfile_declares_the_web_process():
     # is what makes Heroku's daily dyno restart pick up the latest code.
     assert "thunder.sh" in procfile, "every dyno start must go through the updater"
     assert "-m Thunder" in (REPO / "thunder.sh").read_text(encoding="utf-8")
+
+
+def test_heroku_yml_selects_the_container_build():
+    manifest = yaml.safe_load((REPO / "heroku.yml").read_text(encoding="utf-8"))
+    assert manifest["build"]["docker"]["web"] == "Dockerfile"
 
 
 def test_platform_files_consumed_at_deploy_time_still_exist():

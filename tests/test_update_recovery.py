@@ -4,8 +4,7 @@ import subprocess
 
 import pytest
 
-from update_helpers import (force_rmtree, make_deployment, make_upstream,
-                            run_update)
+from update_helpers import force_rmtree, make_deployment, make_upstream, run_update
 
 
 def test_a_failed_update_restores_the_original_git_history():

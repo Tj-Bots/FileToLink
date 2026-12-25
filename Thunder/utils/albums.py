@@ -9,7 +9,7 @@ any other personal link.
 
 import asyncio
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pyrogram.enums import ButtonStyle
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
@@ -38,9 +38,9 @@ class Session:
     def __init__(self, user_id: int, status_msg: Any = None):
         self.user_id = user_id
         self.status_msg = status_msg
-        self.items: Dict[int, Dict[str, Any]] = {}   # message id -> file, so order survives parallel uploads
+        self.items: dict[int, dict[str, Any]] = {}   # message id -> file, so order survives parallel uploads
         self.pending = 0
-        self.title: Optional[str] = None
+        self.title: str | None = None
         self.touched = time.monotonic()
         self._last_edit = 0.0
 
@@ -51,14 +51,14 @@ class Session:
     def full(self) -> bool:
         return self.count >= Var.MAX_BATCH_FILES
 
-    def ordered(self) -> List[Dict[str, Any]]:
+    def ordered(self) -> list[dict[str, Any]]:
         return [self.items[k] for k in sorted(self.items)]
 
 
-_sessions: Dict[int, Session] = {}
+_sessions: dict[int, Session] = {}
 
 
-def get(user_id: int) -> Optional[Session]:
+def get(user_id: int) -> Session | None:
     session = _sessions.get(user_id)
     if session and time.monotonic() - session.touched > SESSION_TTL:
         _sessions.pop(user_id, None)
@@ -82,7 +82,7 @@ def clean_title(text: str) -> str:
     return text[:MAX_TITLE]
 
 
-def item_from_record(record: Dict[str, Any]) -> Dict[str, Any]:
+def item_from_record(record: dict[str, Any]) -> dict[str, Any]:
     return {
         "public_hash": record["public_hash"],
         "file_name": str(record.get("file_name") or "file"),
@@ -91,16 +91,16 @@ def item_from_record(record: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def default_title(items: List[Dict[str, Any]]) -> str:
+def default_title(items: list[dict[str, Any]]) -> str:
     first = items[0]["file_name"].rsplit(".", 1)[0] if items else "Album"
     first = clean_title(first) or "Album"
     return first if len(items) == 1 else f"{first} (+{len(items) - 1})"
 
 
-async def wait_idle(session: Session, timeout: float = WAIT_FOR_FILES) -> None:
+async def wait_idle(session: Session, timeout: float = WAIT_FOR_FILES) -> None:  # noqa: ASYNC109
     """Let files that are still being stored finish before the album is built."""
     deadline = time.monotonic() + timeout
-    while session.pending > 0 and time.monotonic() < deadline:
+    while session.pending > 0 and time.monotonic() < deadline:  # noqa: ASYNC110
         await asyncio.sleep(0.4)
 
 
@@ -125,14 +125,14 @@ async def refresh_status(session: Session, force: bool = False) -> None:
         pass  # an unchanged text, a deleted message or a flood wait must not break an upload
 
 
-def validity(doc: Dict[str, Any]) -> str:
+def validity(doc: dict[str, Any]) -> str:
     expires_at, ttl = doc.get("expires_at"), doc.get("ttl")
     if expires_at and ttl:
         return tr("en", "v_until", ttl=tr("en", f"ttl_{ttl}"), when=expires_at.strftime("%d.%m.%Y %H:%M"))
     return tr("en", "v_forever")
 
 
-def ready_view(doc: Dict[str, Any], url: str):
+def ready_view(doc: dict[str, Any], url: str):
     text = tr("en", "album_ready", title=doc["file_name"].replace("`", "'"), n=len(doc.get("items") or []),
               size=humanbytes(doc.get("file_size") or 0), validity=validity(doc), url=url)
     return text, InlineKeyboardMarkup([

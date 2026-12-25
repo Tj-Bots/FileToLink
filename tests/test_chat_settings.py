@@ -3,10 +3,10 @@ from types import SimpleNamespace
 
 import pytest
 from pyrogram.enums import ChatMemberStatus, ChatType
+from test_user_links import FakeCollection
 
 from Thunder.utils import chat_settings, user_links
 from Thunder.utils.database import db
-from test_user_links import FakeCollection
 
 ADMIN, MEMBER = ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.MEMBER
 BOT_ID = 99
@@ -50,7 +50,8 @@ async def test_chats_are_remembered_once_and_typed(fake_db):
 
     by_id = {d["chat_id"]: d for d in chats.docs}
     assert set(by_id) == {-100, -200}
-    assert by_id[-100]["type"] == "group" and by_id[-100]["title"] == "My group"
+    assert by_id[-100]["type"] == "group"
+    assert by_id[-100]["title"] == "My group"
     assert by_id[-200]["type"] == "channel"
 
 
@@ -151,7 +152,8 @@ async def test_a_groups_lifetime_overrides_the_members_own(fake_db):
     in_group = await user_links.personal_links(7, file_record, shortener=False, ttl="24h")
 
     assert own["expires_at"] is None
-    assert in_group["expires_at"] is not None and in_group["ttl"] == "24h"
+    assert in_group["expires_at"] is not None
+    assert in_group["ttl"] == "24h"
 
 
 async def test_channel_links_stay_out_of_my_links(fake_db):

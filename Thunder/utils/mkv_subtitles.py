@@ -16,7 +16,8 @@ import asyncio
 import re
 import time
 import zlib
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from collections.abc import AsyncGenerator
+from typing import Any
 
 from Thunder.utils.logger import logger
 
@@ -64,7 +65,7 @@ class _AsyncByteReader:
     """Buffers an async chunk generator so EBML elements (which don't align to
     chunk boundaries) can be read with ordinary read(n)/peek(n) calls."""
 
-    def __init__(self, chunks: AsyncGenerator[bytes, None]):
+    def __init__(self, chunks: AsyncGenerator[bytes]):
         self._chunks = chunks
         self._buf = bytearray()
         self._pos = 0  # bytes consumed, for diagnostics/caps
@@ -147,14 +148,14 @@ def _parse_uint(data: bytes) -> int:
 
 # ---- Track list ---------------------------------------------------------
 
-async def _parse_tracks(reader: _AsyncByteReader, tracks_size: int) -> List[Dict[str, Any]]:
+async def _parse_tracks(reader: _AsyncByteReader, tracks_size: int) -> list[dict[str, Any]]:
     end_pos = reader.position + tracks_size
-    tracks: List[Dict[str, Any]] = []
+    tracks: list[dict[str, Any]] = []
     while reader.position < end_pos:
         eid, size = await _read_element_header(reader)
         if eid == ID_TRACK_ENTRY:
             entry_end = reader.position + size
-            track: Dict[str, Any] = {
+            track: dict[str, Any] = {
                 "number": None, "type": "other", "codec": None,
                 "language": None, "name": None,
             }
@@ -214,7 +215,7 @@ async def _has_zlib_compression(reader: _AsyncByteReader, size: int) -> bool:
 # ---- Subtitle cue extraction -------------------------------------------
 
 _ASS_OVERRIDE = re.compile(r"\{[^}]*\}")
-def _ass_dialogue_text(payload: str) -> Optional[str]:
+def _ass_dialogue_text(payload: str) -> str | None:
     # Matroska stores ASS/SSA payload as the Dialogue line's fields after
     # ReadOrder, i.e. "Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text".
     parts = payload.split(",", 8)
@@ -250,10 +251,10 @@ async def _parse_info(reader: _AsyncByteReader, size: int, default_scale: int) -
 async def _parse_block_group(
     reader: _AsyncByteReader, size: int, track_number: int,
     cluster_timecode: int, timecode_scale: int, codec: str, use_zlib: bool,
-) -> Optional["_Cue"]:
+) -> _Cue | None:
     end_pos = reader.position + size
-    block_bytes: Optional[bytes] = None
-    duration_ticks: Optional[int] = None
+    block_bytes: bytes | None = None
+    duration_ticks: int | None = None
     while reader.position < end_pos:
         cid, csize = await _read_element_header(reader)
         if cid == ID_BLOCK:
@@ -276,7 +277,7 @@ async def _parse_block_group(
 def _decode_block(
     block: bytes, wanted_track: int, cluster_timecode: int, timecode_scale: int,
     codec: str, use_zlib: bool, default_duration_ms: int,
-) -> Optional["_Cue"]:
+) -> _Cue | None:
     try:
         pos = 0
         track_num, consumed = _read_vint_from_bytes(block, pos)
@@ -369,10 +370,10 @@ class MkvIndex:
     def __init__(self):
         self.segment_start = 0
         self.timecode_scale = 1_000_000
-        self.tracks: List[Dict[str, Any]] = []
+        self.tracks: list[dict[str, Any]] = []
         # track number -> sorted [(time_ticks, cluster_pos, rel_pos|None, duration_ticks|None)]
-        self.cue_points: Dict[int, List[tuple]] = {}
-        self.first_cluster: Optional[int] = None  # relative to segment_start
+        self.cue_points: dict[int, list[tuple]] = {}
+        self.first_cluster: int | None = None  # relative to segment_start
 
     def ticks_to_ms(self, ticks: int) -> int:
         return ticks * self.timecode_scale // 1_000_000
@@ -438,9 +439,9 @@ def _parse_header_bytes(data: bytes, pos: int = 0):
     return element_id, size, id_len + size_len
 
 
-async def _parse_seek_head(reader: _AsyncByteReader, size: int) -> Dict[int, int]:
+async def _parse_seek_head(reader: _AsyncByteReader, size: int) -> dict[int, int]:
     end_pos = reader.position + size
-    found: Dict[int, int] = {}
+    found: dict[int, int] = {}
     while reader.position < end_pos:
         eid, esize = await _read_element_header(reader)
         if eid != ID_SEEK:
@@ -500,10 +501,10 @@ async def _parse_cues(reader: _AsyncByteReader, size: int, index: MkvIndex) -> N
             index.cue_points.setdefault(track, []).append((cue_time, cluster, rel, dur))
 
 
-async def load_index(fetch) -> Optional[MkvIndex]:
+async def load_index(fetch) -> MkvIndex | None:
     index = MkvIndex()
     reader = _AsyncByteReader(_chunks_from(fetch, 0, _HEAD_MAX_CHUNKS))
-    seek: Dict[int, int] = {}
+    seek: dict[int, int] = {}
     cues_parsed = False
     try:
         eid, header_size = await _read_element_header(reader)
@@ -555,7 +556,7 @@ async def load_index(fetch) -> Optional[MkvIndex]:
     return index
 
 
-def _block_text(block: bytes, wanted_track: int, codec: str, use_zlib: bool) -> Optional[str]:
+def _block_text(block: bytes, wanted_track: int, codec: str, use_zlib: bool) -> str | None:
     try:
         track_num, consumed = _read_vint_from_bytes(block, 0)
         if track_num != wanted_track:
@@ -576,7 +577,7 @@ def _block_text(block: bytes, wanted_track: int, codec: str, use_zlib: bool) -> 
         return None
 
 
-async def _read_indexed_cue(fetch, index: MkvIndex, point: tuple, track: Dict[str, Any]) -> Optional["_Cue"]:
+async def _read_indexed_cue(fetch, index: MkvIndex, point: tuple, track: dict[str, Any]) -> _Cue | None:
     cue_time, cluster_pos, rel_pos, cue_dur = point
     cluster_abs = index.segment_start + cluster_pos
     head = await read_range(fetch, cluster_abs, 12)
@@ -615,8 +616,8 @@ async def _read_indexed_cue(fetch, index: MkvIndex, point: tuple, track: Dict[st
     return _Cue(start_ms, end_ms, text)
 
 
-async def _scan_window_linear(fetch, index: MkvIndex, track: Dict[str, Any],
-                              start_ms: int, end_ms: int, deadline: float) -> List["_Cue"]:
+async def _scan_window_linear(fetch, index: MkvIndex, track: dict[str, Any],
+                              start_ms: int, end_ms: int, deadline: float) -> list[_Cue]:
     # Nearest indexed cluster at or before the window start, from any track.
     target = index.ms_to_ticks(max(0, start_ms - _LOOKBEHIND_MS))
     begin = index.first_cluster
@@ -628,7 +629,7 @@ async def _scan_window_linear(fetch, index: MkvIndex, track: Dict[str, Any],
                 break
     if begin is None:
         return []
-    cues: List[_Cue] = []
+    cues: list[_Cue] = []
     end_ticks = index.ms_to_ticks(end_ms)
     reader = _AsyncByteReader(_chunks_from(
         fetch, index.segment_start + begin, _LINEAR_MAX_BYTES // CHUNK_SIZE))
@@ -674,7 +675,7 @@ def subtitle_track_indexed(index: MkvIndex, track_number: int) -> bool:
 
 
 async def extract_subtitle_window(fetch, index: MkvIndex, track_number: int,
-                                  start_ms: int, end_ms: int) -> Optional[List[Dict[str, Any]]]:
+                                  start_ms: int, end_ms: int) -> list[dict[str, Any]] | None:
     """Cues of one text subtitle track overlapping [start_ms, end_ms), as
     [{"s": ms, "e": ms, "t": text}] sorted by start. None if the track isn't
     a text subtitle track in this file."""
@@ -687,7 +688,7 @@ async def extract_subtitle_window(fetch, index: MkvIndex, track_number: int,
     points = [p for p in index.cue_points.get(track_number, []) if lo <= p[0] < hi]
     indexed = [p for p in points if p[2] is not None]
 
-    cues: List[_Cue] = []
+    cues: list[_Cue] = []
     if indexed:
         sem = asyncio.Semaphore(_FETCH_CONCURRENCY)
 
@@ -704,7 +705,7 @@ async def extract_subtitle_window(fetch, index: MkvIndex, track_number: int,
                 asyncio.gather(*(one(p) for p in indexed)),
                 timeout=max(1.0, deadline - time.monotonic()))
             cues = [c for c in results if c]
-        except asyncio.TimeoutError:
+        except TimeoutError:
             cues = []
     if not cues and not indexed:
         cues = await _scan_window_linear(fetch, index, track, start_ms, end_ms, deadline)
