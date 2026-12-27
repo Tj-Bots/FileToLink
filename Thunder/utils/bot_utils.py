@@ -319,6 +319,10 @@ async def log_newusr(cli: Client, uid: int, fname: str | None):
         return
     if is_new:
         run_in_background(_alert_new_user(cli, uid, fname))
+    try:
+        await db.touch_user(uid)
+    except Exception as e:
+        logger.warning(f"Could not record activity of user {uid}: {e}")
 
 
 async def gen_links(fwd_msg: Message, shortener: bool = True) -> dict[str, str]:

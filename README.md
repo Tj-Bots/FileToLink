@@ -162,11 +162,11 @@ Copy `config_sample.env` to `config.env` and fill in your values.
 
 | Command | Description |
 | :--- | :--- |
-| `/status` · `/stats` | Bot status, uptime, workload and usage. |
+| `/status` · `/stats` | Bot status and workload · stored files, links and server resources. |
 | `/broadcast` | Send a message to all users. |
 | `/ban` · `/unban` | Ban or unban a user or channel. |
 | `/authorize` · `/deauthorize` · `/listauth` | Permanent access (bypasses the token system). |
-| `/users` | Number of users. |
+| `/users` | Total, active and new users (24 hours / 7 days). |
 | `/log` | Send the bot log. |
 | `/restart` | Update from this repository and restart. |
 | `/shell` | Run a shell command. |

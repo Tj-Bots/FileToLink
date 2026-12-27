@@ -70,6 +70,7 @@ from Thunder.utils.messages import (
     MSG_SPEEDTEST_INIT,
     MSG_SPEEDTEST_RESULT,
     MSG_STATUS_ERROR,
+    MSG_STORAGE_STATS,
     MSG_SYSTEM_STATS,
     MSG_SYSTEM_STATUS,
     MSG_UNBAN_USAGE,
@@ -186,9 +187,8 @@ async def admin_help_command(client: Client, message: Message):
 @StreamBot.on_message(filters.command("users") & owner_filter)
 async def get_total_users(client: Client, message: Message):
     try:
-        total = await db.total_users_count()
         await reply(message,
-                    text=MSG_DB_STATS.format(total_users=total),
+                    text=MSG_DB_STATS.format(**await db.user_activity()),
                     parse_mode=ParseMode.MARKDOWN,
                     reply_markup=InlineKeyboardMarkup(
                         [[InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel", style=ButtonStyle.DANGER)]]))
@@ -301,6 +301,15 @@ async def show_stats(client: Client, message: Message):
             upload=humanbytes(net_io_counters.bytes_sent if net_io_counters else 0),
             download=humanbytes(net_io_counters.bytes_recv if net_io_counters else 0)
         )
+
+        try:
+            stored = await db.storage_stats()
+            stats_text_val = MSG_STORAGE_STATS.format(
+                size=humanbytes(stored["bytes"]), size_day=humanbytes(stored["bytes_day"]),
+                size_week=humanbytes(stored["bytes_week"]), **stored) + stats_text_val
+        except Exception as e:
+            # The server figures are still worth showing without the database.
+            logger.error(f"Could not read storage statistics: {e}", exc_info=True)
 
         await reply(message,
                     text=stats_text_val,

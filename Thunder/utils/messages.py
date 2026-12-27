@@ -119,10 +119,10 @@ MSG_SHELL_NO_OUTPUT = "✅ <b>Command Executed:</b> No output."
 
 MSG_ADMIN_HELP = (
     "👮 **Admin Commands** 👮\n\n"
-    "> `/users` 📊 - Show the total registered user count.\n"
+    "> `/users` 📊 - Show total, active and new users.\n"
     "> `/broadcast [authorized|regular] [-f]` 📣 - Broadcast the replied message to users.\n"
     "> `/status` 📈 - Show bot uptime & workload status.\n"
-    "> `/stats` 💻 - Show system resource usage (CPU/RAM/disk/network).\n"
+    "> `/stats` 💻 - Show stored files, links and server resources.\n"
     "> `/restart` ♻️ - Restart the bot.\n"
     "> `/log` 📄 - Send the current log file.\n"
     "> `/authorize <user_id>` 🔑 - Grant a user unlimited access.\n"
@@ -335,7 +335,28 @@ MSG_SYSTEM_STATS = (
     "> 🔻 Download: `{download}`\n"
 )
 
-MSG_DB_STATS = "📊 **Database Statistics**\n\n> 👥 **Total Users:** `{total_users}`"
+MSG_DB_STATS = (
+    "👥 **Users**\n\n"
+    "> **Total:** `{total:,}`\n\n"
+    "🟢 **Active**\n"
+    "> Last 24 hours: `{active_day:,}`\n"
+    "> Last 7 days: `{active_week:,}`\n\n"
+    "🆕 **New**\n"
+    "> Last 24 hours: `{new_day:,}`\n"
+    "> Last 7 days: `{new_week:,}`"
+)
+
+MSG_STORAGE_STATS = (
+    "🗂 **Stored files**\n"
+    "> Total: `{files:,}` · `{size}`\n"
+    "> Last 24 hours: `{files_day:,}` · `{size_day}`\n"
+    "> Last 7 days: `{files_week:,}` · `{size_week}`\n\n"
+    "🔗 **Links**\n"
+    "> Saved: `{links:,}` (albums: `{albums:,}`)\n"
+    "> Active now: `{links_active:,}`\n"
+    "> Last 24 hours: `{links_day:,}`\n"
+    "> Last 7 days: `{links_week:,}`\n\n"
+)
 
 
 # Startup and /doctor report text.

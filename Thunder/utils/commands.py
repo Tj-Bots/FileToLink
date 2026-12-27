@@ -36,7 +36,7 @@ GROUP_COMMANDS = {
 
 ADMIN_COMMANDS = {
     "status": "View bot details and current workload",
-    "stats": "View usage statistics and resource consumption",
+    "stats": "Stored files, links and server resources",
     "broadcast": "Send a message to all users",
     "ban": "Ban a user",
     "unban": "Unban a user",
@@ -45,7 +45,7 @@ ADMIN_COMMANDS = {
     "doctor": "Re-check the configuration without restarting",
     "shell": "Execute a shell command",
     "speedtest": "Run network speed test",
-    "users": "Show the total number of users",
+    "users": "Total, active and new users",
     "authorize": "Grant permanent access to a user",
     "deauthorize": "Remove permanent access from a user",
     "listauth": "List all authorized users",

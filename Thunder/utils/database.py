@@ -32,6 +32,8 @@ BAN_CACHE_MAX_ITEMS = 4096
 # Saves a write per message; a user removed by another process is added back within the TTL.
 KNOWN_USER_TTL_SECONDS = 3600
 KNOWN_USER_MAX_ITEMS = 8192
+# Activity is shown per day, so one write in this long is precise enough.
+TOUCH_INTERVAL_SECONDS = 600
 
 _UNCONDITIONAL = object()
 
@@ -109,6 +111,7 @@ class Database:
         )
         # Per-user links (expiry, revocation, "My links") and per-user settings.
         self.links_col: AsyncCollection = _acknowledged_write(self.db.user_links)
+        self._last_touch: dict[int, float] = {}
         self.settings_col: AsyncCollection = _acknowledged_write(self.db.user_settings)
         # Groups and channels the bot is in, with their own link lifetime.
         self.chats_col: AsyncCollection = _acknowledged_write(self.db.known_chats)
@@ -299,6 +302,61 @@ class Database:
             logger.error(f"Error in add_user for user {user_id}: {e}", exc_info=True)
             raise
 
+
+    async def touch_user(self, user_id: int) -> None:
+        """Remember when a user last used the bot, writing at most once per TOUCH_INTERVAL_SECONDS."""
+        now = time.monotonic()
+        last = self._last_touch.get(user_id)
+        if last is not None and now - last < TOUCH_INTERVAL_SECONDS:
+            return
+        if len(self._last_touch) >= 10_000:
+            self._last_touch.clear()
+        self._last_touch[user_id] = now
+        await self.col.update_one(
+            {"id": user_id}, {"$set": {"last_active": datetime.datetime.now(datetime.UTC)}})
+
+    async def user_activity(self) -> dict[str, int]:
+        """Total, new and active users. Making a link also counts as activity, which covers
+        group members and the time before last_active was recorded."""
+        now = datetime.datetime.now(datetime.UTC)
+        stats = {"total": await self.col.count_documents({})}
+        for key, days in (("day", 1), ("week", 7)):
+            since = now - datetime.timedelta(days=days)
+            seen = [doc["id"] async for doc in self.col.find({"last_active": {"$gte": since}}, {"_id": 0, "id": 1})]
+            made = await self.links_col.distinct("user_id", {"created_at": {"$gte": since}, "user_id": {"$gt": 0}})
+            stats[f"active_{key}"] = len({*seen, *made})
+            stats[f"new_{key}"] = await self.col.count_documents({"join_date": {"$gte": since}})
+        return stats
+
+    async def storage_stats(self) -> dict[str, int]:
+        """Stored files (each counted once) and links, with their sizes in bytes."""
+        now = datetime.datetime.now(datetime.UTC)
+        day, week = now - datetime.timedelta(days=1), now - datetime.timedelta(days=7)
+
+        def since(field: str, start: datetime.datetime, value: Any) -> dict[str, Any]:
+            return {"$sum": {"$cond": [{"$gte": [field, start]}, value, 0]}}
+
+        async def totals(collection: AsyncCollection, group: dict[str, Any]) -> dict[str, int]:
+            cursor = await collection.aggregate([{"$group": {"_id": None, **group}}])
+            rows = await cursor.to_list(1)
+            return {key: int((rows[0] if rows else {}).get(key) or 0) for key in group}
+
+        active = {"$and": [
+            {"$ne": ["$revoked", True]},
+            {"$or": [{"$eq": [{"$ifNull": ["$expires_at", None]}, None]}, {"$gt": ["$expires_at", now]}]},
+        ]}
+        return {
+            **await totals(self.files_col, {
+                "files": {"$sum": 1}, "bytes": {"$sum": "$file_size"},
+                "files_day": since("$created_at", day, 1), "bytes_day": since("$created_at", day, "$file_size"),
+                "files_week": since("$created_at", week, 1), "bytes_week": since("$created_at", week, "$file_size"),
+            }),
+            **await totals(self.links_col, {
+                "links": {"$sum": 1}, "links_active": {"$sum": {"$cond": [active, 1, 0]}},
+                "albums": {"$sum": {"$cond": [{"$eq": ["$kind", "album"]}, 1, 0]}},
+                "links_day": since("$created_at", day, 1), "links_week": since("$created_at", week, 1),
+            }),
+        }
 
     async def is_user_exist(self, user_id: int) -> bool:
         """Read-only existence check. For user registration, use add_user() instead."""
