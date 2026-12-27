@@ -1,8 +1,10 @@
 """ByteStreamer reads chunks straight from the media session, in order, in parallel."""
 import asyncio
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 from pyrogram import raw
+from pyrogram.errors import FloodWait
 from pyrogram.file_id import FileId, FileType
 
 from Thunder.utils import custom_dl
@@ -37,6 +39,8 @@ def _streamer(session):
     s = ByteStreamer.__new__(ByteStreamer)
     s.client = client
     s.chat_id = -1
+    s._calm_until = 0.0
+    s._next_session = 0
     return s
 
 
@@ -85,3 +89,68 @@ async def test_falls_back_to_get_file_when_direct_path_is_unsupported(monkeypatc
 
     streamer.client.stream_media = stream_media
     assert await _collect(streamer) == [b"fallback"]
+
+
+def _with_pool(streamer, sessions):
+    streamer.client._media_pool_demand = {}
+    streamer.client.leases = 0
+    streamer.client.wanted = []
+
+    @asynccontextmanager
+    async def media_pool(dc_id, n):
+        streamer.client.leases += 1
+        streamer.client.wanted.append(n)
+        try:
+            yield asyncio.ensure_future(_ret(sessions))
+        finally:
+            streamer.client.leases -= 1
+
+    streamer.client._media_pool = media_pool
+
+
+async def test_requests_spread_over_the_media_sessions_in_order(monkeypatch):
+    monkeypatch.setattr(custom_dl, "get_media", lambda m: m.document)
+    monkeypatch.setattr(custom_dl, "PREFETCH", 2)
+    main, sessions = FakeSession(), [FakeSession(), FakeSession()]
+    streamer = _streamer(main)
+    _with_pool(streamer, sessions)
+    chunks = await _collect(streamer)
+    assert [c[0] for c in chunks] == [0, 1, 2, 3, 4, 5]
+    assert all(s.offsets for s in sessions)
+    assert streamer.client.wanted == [custom_dl.SESSIONS_PER_CLIENT]
+    assert streamer.client.leases == 0
+    assert custom_dl._active_streams == 0
+
+
+async def test_an_abandoned_stream_returns_its_share(monkeypatch):
+    monkeypatch.setattr(custom_dl, "get_media", lambda m: m.document)
+    streamer = _streamer(FakeSession())
+    _with_pool(streamer, [FakeSession()])
+    stream = streamer.stream_file(_message())
+    await anext(stream)
+    assert custom_dl._active_streams == 1
+    await stream.aclose()
+    assert custom_dl._active_streams == 0
+    assert streamer.client.leases == 0
+
+
+def test_streams_share_the_buffer(monkeypatch):
+    for active, expected in ((1, 12), (18, 12), (54, 4), (500, 2)):
+        monkeypatch.setattr(custom_dl, "_active_streams", active)
+        assert custom_dl._fair_prefetch() == expected
+
+
+async def test_a_flood_wait_lowers_the_parallelism(monkeypatch):
+    monkeypatch.setattr(custom_dl, "get_media", lambda m: m.document)
+    session = FakeSession()
+    answer = session.invoke
+
+    async def flood_once(query, sleep_threshold=None):
+        session.invoke = answer
+        raise FloodWait(0)
+
+    session.invoke = flood_once
+    streamer = _streamer(session)
+    chunks = await _collect(streamer)
+    assert [c[0] for c in chunks] == [0, 1, 2, 3, 4, 5]
+    assert streamer._calm_until > 0

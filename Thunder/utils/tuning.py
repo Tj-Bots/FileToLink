@@ -12,7 +12,7 @@ from Thunder.utils.config_values import (
 )
 
 MIN_STREAM_CAP = 16
-# Below the per-client limit of 8. Memory stays bounded by the shared read-ahead budget.
+# Below the per-client limit of 8. Memory is bounded by custom_dl.BUFFER_CHUNKS.
 STREAMS_PER_TOKEN = 6
 MIN_READ_AHEAD = 64
 READ_AHEAD_PER_TOKEN = 16
