@@ -11,7 +11,7 @@ python bench/capacity.py --message-id <id from BIN_CHANNEL> --chunks 4 --warmup 
 
 `capacity.py` drives the real aiohttp routes (`/d/<token>/bench`) and Telegram clients against one streamable message with `sock_read=30` (total `60s`). It records RSS, `GetFile` RPCs, read-ahead slots/waiters, setup queue, p50/p95/p99 latency, statuses, errors, `Retry-After`, FloodWait counts/seconds and leftover slots. Logs and sessions use a temp directory; secrets are redacted.
 
-Current defaults: `MAX_CONCURRENT_STREAMS_TOTAL=max(16, N)`, `WZGRAM_MAX_READ_AHEAD=max(64, 16 × N)`, `MAX_CONCURRENT_CLIENT_STARTUPS=4`. `MAX_CONCURRENT_STREAMS_TOTAL=0` disables the global cap; wzgram `rate_limits` stays unset (`None`). Overflow returns `429 + Retry-After: 2`; per-client saturation (8 streams) returns `503 + Retry-After: 2`.
+Current defaults: `MAX_CONCURRENT_STREAMS_TOTAL=max(16, 6 × N)`, `WZGRAM_MAX_READ_AHEAD=max(64, 16 × N)`, `MAX_CONCURRENT_CLIENT_STARTUPS=4`. `MAX_CONCURRENT_STREAMS_TOTAL=0` disables the global cap; wzgram `rate_limits` stays unset (`None`). Overflow returns `429 + Retry-After: 2`; per-client saturation (8 streams) returns `503 + Retry-After: 2`.
 
 Each run logs every bot in again. Pass `--session-dir <dir>` to reuse the sessions, from one process at a time. They are credentials: a new directory is created private, an existing one keeps its permissions.
 
@@ -72,4 +72,4 @@ Measured before 2.6.5 with 8 real clients against message 83833 (104,281,184 byt
 - 16+ concurrent long streams saw temporary FloodWait/`ClientPayloadError`; cap 8 stayed clean (not a Telegram per-IP limit).
 - Short 4-chunk sweeps produced zero FloodWait errors and zero flood log waits, whereas 16+ concurrent long streams saw temporary FloodWait/`ClientPayloadError` (not a Telegram per-IP limit); wzgram client-side `rate_limits` stays unset (`None`).
 
-Defaults scale with configured token count `N`: `MAX_CONCURRENT_STREAMS_TOTAL=max(16, N)` and `WZGRAM_MAX_READ_AHEAD=max(64, 16 × N)`, keeping the measured `16`/`64` floor for small deployments and using all tokens above 16.
+Defaults scale with configured token count `N`: `MAX_CONCURRENT_STREAMS_TOTAL=max(16, 6 × N)` and `WZGRAM_MAX_READ_AHEAD=max(64, 16 × N)`, keeping the measured `16`/`64` floor for small deployments and using all tokens above 16.

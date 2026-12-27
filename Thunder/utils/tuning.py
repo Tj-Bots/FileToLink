@@ -12,6 +12,8 @@ from Thunder.utils.config_values import (
 )
 
 MIN_STREAM_CAP = 16
+# Below the per-client limit of 8. Memory stays bounded by the shared read-ahead budget.
+STREAMS_PER_TOKEN = 6
 MIN_READ_AHEAD = 64
 READ_AHEAD_PER_TOKEN = 16
 # Last auto value written; reloads recompute it (equal explicit values are rescaled).
@@ -32,7 +34,7 @@ def configured_token_count() -> int:
 
 def auto_stream_cap(token_count: int | None = None) -> int:
     count = configured_token_count() if token_count is None else token_count
-    return max(MIN_STREAM_CAP, count)
+    return max(MIN_STREAM_CAP, STREAMS_PER_TOKEN * count)
 
 
 def auto_read_ahead(token_count: int | None = None) -> int:

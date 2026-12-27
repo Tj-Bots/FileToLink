@@ -149,7 +149,7 @@ def _multi_token_overrides(total_tokens: int) -> dict[str, str]:
 
 
 @pytest.mark.parametrize(("total_tokens", "expected"), [
-    (1, 16), (5, 16), (16, 16), (17, 17), (25, 25), (48, 48),
+    (1, 16), (2, 16), (5, 30), (9, 54), (25, 150),
 ])
 def test_stream_cap_default_scales_with_token_count(total_tokens, expected):
     probe = "from Thunder.vars import Var; print('VALUE', Var.MAX_CONCURRENT_STREAMS_TOTAL)"
@@ -158,7 +158,7 @@ def test_stream_cap_default_scales_with_token_count(total_tokens, expected):
     assert f"VALUE {expected}" in result.stdout
 
 
-@pytest.mark.parametrize(("raw", "expected"), [("auto", 25), ("7", 7), ("0", 0)])
+@pytest.mark.parametrize(("raw", "expected"), [("auto", 150), ("7", 7), ("0", 0)])
 def test_stream_cap_accepts_auto_and_explicit_values(raw, expected):
     overrides = _multi_token_overrides(25)
     overrides["MAX_CONCURRENT_STREAMS_TOTAL"] = raw
@@ -214,9 +214,10 @@ def test_configured_token_count_matches_client_slots(monkeypatch):
     monkeypatch.setenv("MULTI_TOKEN6", "")
     monkeypatch.setenv("MULTI_TOKENBAD", "789012:CC" + "z" * 30)
     assert tuning.configured_token_count() == 6
-    assert tuning.auto_stream_cap() == 16
+    assert tuning.auto_stream_cap() == 36
     assert tuning.auto_read_ahead() == 96
-    assert tuning.auto_stream_cap(25) == 25
+    assert tuning.auto_stream_cap(1) == 16
+    assert tuning.auto_stream_cap(9) == 54
     assert tuning.auto_read_ahead(25) == 400
 
 
@@ -362,7 +363,7 @@ def test_auto_tuning_sees_tokens_from_config_file(tmp_path):
     result = run(overrides, probe, config_text=config_text)
     assert result.returncode == 0, result.stderr[-800:]
     assert "RA 96" in result.stdout
-    assert "CAP 16" in result.stdout
+    assert "CAP 36" in result.stdout
 
 
 def test_vars_rejects_a_non_channel_bin_channel():
