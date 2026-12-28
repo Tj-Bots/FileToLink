@@ -63,6 +63,7 @@ You send a file → bot stores it in BIN_CHANNEL → you get a watch link + a do
 #### 🚀 Performance
 - Downloads are read straight from Telegram's media connection, several pieces at once, so multi-connection downloaders (aria2, IDM) get full speed.
 - **Multi-client support**: add `MULTI_TOKEN`s to spread the load.
+- **Fair sharing**: one person gets up to 16 download connections, 6 while the server is busy, and 4 for watching.
 - Async from top to bottom (`aiohttp`, `asyncio`, MongoDB).
 
 #### 🛡️ Control

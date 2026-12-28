@@ -25,7 +25,7 @@ from pyrogram.types import Message
 from Thunder import __version__, uptime_seconds
 from Thunder.bot import StreamBot, multi_clients, work_loads
 from Thunder.server.exceptions import FileNotFound, InvalidHash, StreamRetryable, StreamThrottled
-from Thunder.utils import user_links
+from Thunder.utils import user_links, viewer_limits
 from Thunder.utils.bot_utils import (
     FALLBACK_HASH_LENGTH,
     build_fallback_tag,
@@ -1129,6 +1129,7 @@ async def status_endpoint(request):
     total_load = sum(work_loads.values())
     bot_username = StreamBot.me.username if StreamBot.me else None
 
+    viewers, busiest_viewer = viewer_limits.viewer_counts()
     workload_distribution = {str(k): v for k, v in sorted(work_loads.items())}
 
     # Cached counts only: frequent public probes must not run checks or expose IDs/hosts.
@@ -1149,6 +1150,8 @@ async def status_endpoint(request):
         },
         "resources": {
             "total_workload": total_load,
+            "viewers": viewers,
+            "busiest_viewer_streams": busiest_viewer,
             "workload_distribution": workload_distribution,
             "stream_failures": {str(cid): _failure_state(cid)[0] for cid in sorted(work_loads)},
         }
@@ -1302,7 +1305,8 @@ async def _deliver_canonical_media(
             forced_disposition=forced_disposition,
         )
 
-    return await _deliver_media(request, "canonical", serve, media_ref)
+    return await _deliver_media(
+        request, "canonical", serve, media_ref, forced_disposition or get_content_disposition(request.query))
 
 
 async def _deliver_fallback_media(
@@ -1353,7 +1357,7 @@ async def _deliver_fallback_media(
             forced_disposition=forced_disposition,
         )
 
-    return await _deliver_media(request, "fallback", serve, message_id)
+    return await _deliver_media(request, "fallback", serve, message_id, forced_disposition)
 
 
 async def _deliver_token_media(
@@ -1394,10 +1398,18 @@ async def _deliver_media(
     label: str,
     serve: Callable[[_ClientLease, Deadline], Awaitable[web.StreamResponse]],
     message_id: int,
+    disposition: str,
 ) -> web.StreamResponse:
     lease: _ClientLease | None = None
+    viewer: tuple[str, bool] | None = None
     deadline = Deadline(Var.OPERATION_SETUP_DEADLINE)
     try:
+        if request.method != "HEAD":
+            try:
+                viewer = await viewer_limits.acquire(request, watching=disposition == "inline")
+            except viewer_limits.ViewerLimitReached as e:
+                raise _too_many_requests(
+                    f"You already have {e.limit} connections open. Please retry shortly.") from e
         lease = _ClientLease(message_id)
         return await serve(lease, deadline)
     except _ClientWriteAborted:
@@ -1460,6 +1472,7 @@ async def _deliver_media(
             text=f"Server error during streaming: {error_id}",
             headers=CORS_HEADERS) from e
     finally:
+        viewer_limits.release(viewer)
         if lease is not None:
             lease.release()
 

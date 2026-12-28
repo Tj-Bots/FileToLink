@@ -83,6 +83,7 @@ from Thunder.utils.restart import request_restart
 from Thunder.utils.speedtest import run_speedtest
 from Thunder.utils.time_format import get_readable_time
 from Thunder.utils.tokens import authorize, deauthorize, list_allowed
+from Thunder.utils.viewer_limits import viewer_counts
 from Thunder.vars import Var
 
 owner_filter = filters.private & filters.user(Var.OWNER_ID)
@@ -240,9 +241,11 @@ async def show_status(client: Client, message: Message):
                 bot_name=f"🔹 Client {client_id}", load=load_val)
 
         total_workload = sum(work_loads.values())
+        viewers, busiest_viewer = viewer_counts()
         status_text_str = MSG_SYSTEM_STATUS.format(
             uptime=uptime_str, active_bots=len(multi_clients),
-            total_workload=total_workload, workload_items=workload_items,
+            total_workload=total_workload, viewers=viewers,
+            busiest_viewer=busiest_viewer, workload_items=workload_items,
             version=__version__)
         await reply(message,
                     text=status_text_str,
