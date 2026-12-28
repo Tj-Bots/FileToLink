@@ -9,10 +9,9 @@ import logging
 import math
 import os
 import re
-import time
 from collections import OrderedDict, deque
 from collections.abc import AsyncGenerator
-from contextlib import AsyncExitStack, aclosing
+from contextlib import aclosing
 from contextvars import ContextVar
 from typing import Any
 
@@ -166,20 +165,7 @@ CHUNK = 1024 * 1024
 # bots to a fixed request rate and shares one read-ahead budget between every
 # transfer, which caps a multi-connection download (aria2, IDM) at a few MB/s.
 # Serving reads straight from the media session, as pyrogram used to, does not.
-# A lone stream gets PREFETCH requests; many share BUFFER_CHUNKS (1 MiB each), which is
-# what bounds the memory of all streams together.
-PREFETCH = max(1, int(os.environ.get("STREAM_PREFETCH", "12")))
-MIN_PREFETCH = min(2, PREFETCH)
-BUFFER_CHUNKS = 216
-# A session answers at most 6 requests at a time, so one per bot would cap everything it serves.
-SESSIONS_PER_CLIENT = 5
-# After a FloodWait the bot asks for less for a while instead of running into the next one.
-FLOOD_CALM_SECONDS = 30
-_active_streams = 0
-
-
-def _fair_prefetch() -> int:
-    return max(MIN_PREFETCH, min(PREFETCH, BUFFER_CHUNKS // max(1, _active_streams)))
+PREFETCH = max(1, int(os.environ.get("STREAM_PREFETCH", "4")))
 
 
 def _file_location(file_id: FileId):
@@ -212,8 +198,6 @@ class ByteStreamer:
         '_evicted_floor',
         '_active_fetches',
         '_reset_task',
-        '_calm_until',
-        '_next_session',
     )
 
     def __init__(self, client: Client) -> None:
@@ -226,8 +210,6 @@ class ByteStreamer:
         self._evicted_floor = 0
         self._active_fetches: dict[int, int] = {}
         self._reset_task: asyncio.Task[None] | None = None
-        self._calm_until = 0.0
-        self._next_session = 0
 
     def _message_generation(self, message_id: int) -> int:
         return self._cache_generations.get(message_id, self._evicted_floor)
@@ -325,15 +307,10 @@ class ByteStreamer:
 
     async def _get_chunk(self, session, location, offset: int) -> bytes:
         # A FloodWait is raised, not slept: stream_file's flood budget decides how long to wait.
-        try:
-            r = await session.invoke(
-                raw.functions.upload.GetFile(location=location, offset=offset, limit=CHUNK),
-                sleep_threshold=0,
-            )
-        except FLOOD_WAIT_ERRORS as e:
-            self._calm_until = max(
-                self._calm_until, time.monotonic() + flood_wait_seconds(e) + FLOOD_CALM_SECONDS)
-            raise
+        r = await session.invoke(
+            raw.functions.upload.GetFile(location=location, offset=offset, limit=CHUNK),
+            sleep_threshold=0,
+        )
         if isinstance(r, raw.types.upload.File):
             return r.bytes
         raise _Unsupported(type(r).__name__)
@@ -343,11 +320,9 @@ class ByteStreamer:
         """Chunks via direct GetFile reads, or the library's stream_media when that cannot serve the file."""
         started = False
         try:
-            # Closed at once when the viewer leaves, so its requests stop and its share frees up.
-            async with aclosing(self._direct_chunks(target, chunk_offset, chunk_limit)) as direct:
-                async for chunk in direct:
-                    started = True
-                    yield chunk
+            async for chunk in self._direct_chunks(target, chunk_offset, chunk_limit):
+                started = True
+                yield chunk
             return
         except _Unsupported as e:
             if started:
@@ -358,14 +333,6 @@ class ByteStreamer:
         ) as stream:
             async for chunk in stream:
                 yield chunk
-
-    def _pick_session(self, main, pool: asyncio.Task | None):
-        """Spread requests over the bot's media sessions; the main one serves until they are up."""
-        if pool is None or not pool.done() or pool.cancelled() or pool.exception() or not pool.result():
-            return main
-        sessions = pool.result()
-        self._next_session += 1
-        return sessions[self._next_session % len(sessions)]
 
     async def _direct_chunks(self, message: Message, chunk_offset: int,
                              chunk_limit: int) -> AsyncGenerator[bytes]:
@@ -389,24 +356,14 @@ class ByteStreamer:
 
         pending: deque = deque()
         nxt = chunk_offset
-        pool: asyncio.Task | None = None
-        lease = AsyncExitStack()
-        global _active_streams
 
         def fill():
             nonlocal nxt
-            allowed = MIN_PREFETCH if time.monotonic() < self._calm_until else _fair_prefetch()
-            while len(pending) < allowed and (stop is None or nxt < stop):
-                pending.append(asyncio.ensure_future(
-                    self._get_chunk(self._pick_session(session, pool), location, nxt * CHUNK)))
+            while len(pending) < PREFETCH and (stop is None or nxt < stop):
+                pending.append(asyncio.ensure_future(self._get_chunk(session, location, nxt * CHUNK)))
                 nxt += 1
 
-        _active_streams += 1
         try:
-            media_pool = getattr(self.client, "_media_pool", None)
-            if media_pool is not None and (stop is None or stop - chunk_offset > 1):
-                wanted = max(0, SESSIONS_PER_CLIENT - self.client._media_pool_demand.get(file_id.dc_id, 0))
-                pool = await lease.enter_async_context(media_pool(file_id.dc_id, wanted))
             fill()
             while pending:
                 data = await pending.popleft()
@@ -417,14 +374,10 @@ class ByteStreamer:
                     return
                 fill()
         finally:
-            _active_streams -= 1
             for task in pending:
                 task.cancel()
-            try:
-                if pending:
-                    await asyncio.gather(*pending, return_exceptions=True)
-            finally:
-                await lease.aclose()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
 
     async def stream_file(
         self,
